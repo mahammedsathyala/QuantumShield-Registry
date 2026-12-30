@@ -465,6 +465,13 @@ export const HomePage: React.FC = () => {
                   Explore Platform
                   <ArrowRight className="h-4 w-4" />
                 </Link>
+                <Link
+                  to="/try-demo"
+                  className="inline-flex items-center gap-2 rounded-full border border-cyan-300/50 bg-cyan-500/15 px-6 py-3 text-sm font-semibold text-cyan-100 backdrop-blur-sm hover:bg-cyan-500/25 transition-colors"
+                >
+                  <ShieldCheck className="h-4 w-4 text-cyan-300" />
+                  Try the demo
+                </Link>
                 <button
                   type="button"
                   onClick={() => setDemoModalOpen(true)}

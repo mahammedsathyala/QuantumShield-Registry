@@ -6,8 +6,9 @@ from flask import Blueprint, current_app, jsonify, request
 
 from app.crypto.mldsa_service import get_backend_capabilities
 from app.models.models import LandRecord
-from app.services.demo_service import seed_demo_data
+from app.services.demo_service import run_guided_sandbox_demo, seed_demo_data
 from app.utils.auth import ROLE_DESCRIPTIONS, VALID_ROLES, get_current_actor, require_auth, require_roles
+from app.utils.gov_auth import check_public_rate_limit
 from app.utils.validators import VALID_LAND_CLASSIFICATIONS, VALID_LAND_UNITS
 
 system_bp = Blueprint("system", __name__, url_prefix="/api")
@@ -71,6 +72,27 @@ def get_settings():
 def seed_demo():
     result = seed_demo_data()
     return jsonify(result), 201 if result["created_count"] > 0 else 200
+
+
+@system_bp.post("/public/guided-demo")
+def public_guided_demo():
+    """Public isolated 'Try the demo' sandbox flow: zero DB writes, zero officer rights."""
+    limit = int(current_app.config.get("PUBLIC_VERIFY_RATE_LIMIT", 30))
+    window = int(current_app.config.get("PUBLIC_VERIFY_WINDOW_SECONDS", 60))
+    allowed, retry_after = check_public_rate_limit("guided_demo", limit, window)
+    if not allowed:
+        resp = jsonify(
+            {
+                "error_code": "RATE_LIMITED",
+                "error": f"Too many sandbox demo requests. Retry after {retry_after} seconds.",
+            }
+        )
+        resp.headers["Retry-After"] = str(retry_after)
+        return resp, 429
+
+    payload = request.get_json(silent=True) or {}
+    tampered_area = str(payload.get("tampered_area") or "9999").strip()
+    return jsonify(run_guided_sandbox_demo(tampered_area=tampered_area)), 200
 
 
 @system_bp.get("/auth/roles")

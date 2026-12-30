@@ -96,6 +96,57 @@ export const api = {
       notice: string;
     }>("/api/demo/seed", { method: "POST" }),
 
+  runGuidedDemo: (tamperedArea = "9999") =>
+    request<{
+      sandbox_only: boolean;
+      database_altered: boolean;
+      officer_rights_granted: boolean;
+      algorithm: string;
+      standard: string;
+      ephemeral_public_key_fingerprint: string;
+      signature_size_bytes: number;
+      notice: string;
+      steps: {
+        register: {
+          record: Record<string, unknown>;
+          canonical_payload: string;
+          sha256_hash: string;
+          signature_status: string;
+        };
+        verify_original: {
+          final_status: "VALID" | "FAILED";
+          original_hash: string;
+          calculated_hash: string;
+          hash_match: boolean;
+          signature_valid: boolean;
+        };
+        tamper: {
+          field: string;
+          original_value: string;
+          tampered_value: string;
+          tampered_record: Record<string, unknown>;
+        };
+        verify_tampered: {
+          final_status: "VALID" | "FAILED";
+          original_hash: string;
+          calculated_hash: string;
+          hash_match: boolean;
+          signature_valid: boolean;
+        };
+        audit_entries: Array<{
+          event_id: string;
+          event_type: string;
+          timestamp: string;
+          previous_event_hash: string;
+          current_event_hash: string;
+          event_details: Record<string, unknown>;
+        }>;
+      };
+    }>("/api/public/guided-demo", {
+      method: "POST",
+      body: JSON.stringify({ tampered_area: tamperedArea }),
+    }),
+
   createRecord: (payload: Record<string, unknown>) =>
     request<{ message: string; record: LandRecord }>("/api/records", {
       method: "POST",

@@ -8,6 +8,7 @@ import { AuditTrailPage } from "./pages/AuditTrailPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { CryptoSecurityPage } from "./pages/CryptoSecurityPage";
 import { GovLoginPage } from "./pages/GovLoginPage";
+import { GuidedDemoPage } from "./pages/GuidedDemoPage";
 import { HomePage } from "./pages/HomePage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PublicVerifyPage } from "./pages/PublicVerifyPage";
@@ -143,6 +144,7 @@ export const App: React.FC = () => {
           <Route element={<AppLayout />}>
             <Route path="/verify" element={<VerificationPage />} />
             <Route path="/qr-verify" element={<QrVerificationPage />} />
+            <Route path="/try-demo" element={<GuidedDemoPage />} />
             <Route
               path="/dashboard"
               element={
