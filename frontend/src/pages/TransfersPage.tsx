@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowRightLeft, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStates";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api, ApiError } from "../services/api";
 import type { LandRecord, OwnershipTransfer } from "../types/registry";
 import { formatDateTime } from "../utils/format";
@@ -106,14 +107,14 @@ export const TransfersPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-6xl">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900">Ownership Transfer Workflow</h2>
-        <p className="text-sm text-slate-500">
-          Two-step governance flow (SRS FR-13/FR-14): Registration Officer creates a{" "}
-          <strong>PENDING</strong> request; Approving Officer approves (creating a new hash-chained
-          ML-DSA-65 signed version) or rejects with a recorded reason.
-        </p>
-      </div>
+      <TabHeroBanner
+        eyebrow="Two-Step Governance Flow • SRS FR-13 / FR-14"
+        title="Ownership Transfer Workflow"
+        description="Registration Officer creates a PENDING request; Approving Officer approves (creating a hash-chained ML-DSA-65 signed version) or rejects with a recorded reason."
+        imageSrc="/images/tabs/tab-transfers.jpg"
+        imageAlt="Dual-officer verified digital land ownership transfer illustration"
+        badge="Dual Authorization"
+      />
 
       {error && <ErrorAlert message={error} />}
       {feedback && (

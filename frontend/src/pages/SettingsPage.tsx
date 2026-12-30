@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Settings, Shield, Sparkles } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api, setStoredRoleToken } from "../services/api";
 
 export const SettingsPage: React.FC = () => {
@@ -50,12 +51,14 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900">System Configuration & Boundaries</h2>
-        <p className="text-sm text-slate-500">
-          Read-only runtime configuration, prototype key-storage policy, and synthetic demo controls.
-        </p>
-      </div>
+      <TabHeroBanner
+        eyebrow="Governance Roles & Key Storage"
+        title="System Configuration & Boundaries"
+        description="Read-only runtime configuration, encrypted local keystore policy, RBAC governance role session controls, and synthetic demo dataset tools."
+        imageSrc="/images/tabs/tab-settings.jpg"
+        imageAlt="Secure hardware vault and key-storage configuration illustration"
+        badge="RBAC Controls"
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="panel">

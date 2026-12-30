@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, FilePlus2, QrCode, ShieldCheck } from "lucide-react";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api, ApiError } from "../services/api";
 import type { LandRecord } from "../types/registry";
 
@@ -107,18 +108,23 @@ export const RegistrationPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">Register Synthetic Land Record</h2>
-          <p className="text-sm text-slate-500">
-            Fields are canonicalized server-side, hashed with SHA-256, and signed using FIPS 204
-            ML-DSA-65 before committing. Private signing keys never leave the backend.
-          </p>
-        </div>
-        <button type="button" onClick={fillSyntheticExample} className="btn-secondary shrink-0">
-          Fill Synthetic Sample
-        </button>
-      </div>
+      <TabHeroBanner
+        eyebrow="Registration Module • FIPS 204"
+        title="Register Synthetic Land Record"
+        description="Fields are canonicalized server-side, hashed with SHA-256, and signed using FIPS 204 ML-DSA-65 before committing. Private signing keys never leave the backend."
+        imageSrc="/images/tabs/tab-registration.jpg"
+        imageAlt="Holographic land parcel deed and cryptographic registration illustration"
+        badge="Duplicate Protection"
+        actions={
+          <button
+            type="button"
+            onClick={fillSyntheticExample}
+            className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-[#07193c]/85 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors backdrop-blur-sm"
+          >
+            Fill Synthetic Sample
+          </button>
+        }
+      />
 
       {createdRecord && (
         <div className="panel border-emerald-300 bg-emerald-50/40 overflow-hidden">

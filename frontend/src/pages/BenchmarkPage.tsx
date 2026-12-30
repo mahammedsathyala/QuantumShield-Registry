@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 import type { BenchmarkResponse } from "../types/registry";
 
@@ -52,33 +53,32 @@ export const BenchmarkPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">
-            Cryptographic Performance Benchmark
-          </h2>
-          <p className="text-sm text-slate-500">
-            Live backend measurements comparing classical (RSA-2048, ECDSA P-256, Ed25519) vs.
-            post-quantum (ML-DSA-65). Zero hardcoded numbers.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <select
-            className="form-input w-32 text-xs"
-            value={iterations}
-            onChange={(e) => setIterations(Number(e.target.value))}
-          >
-            <option value={20}>20 runs</option>
-            <option value={50}>50 runs</option>
-            <option value={100}>100 runs (SRS)</option>
-            <option value={150}>150 runs</option>
-          </select>
-          <button type="button" onClick={() => run(iterations)} disabled={loading} className="btn-primary text-xs">
-            <Play className="h-3.5 w-3.5" />
-            {loading ? "Measuring..." : "Re-run Benchmark"}
-          </button>
-        </div>
-      </div>
+      <TabHeroBanner
+        eyebrow="Live Host Measurement • 100 Trials & p95"
+        title="Cryptographic Performance Benchmark"
+        description="Live backend measurements comparing classical (RSA-2048, ECDSA P-256, Ed25519) vs. post-quantum (ML-DSA-65) and Hybrid mode. Zero hardcoded numbers."
+        imageSrc="/images/tabs/tab-benchmarks.jpg"
+        imageAlt="Holographic cryptographic performance charts and latency gauge illustration"
+        badge="Zero Hardcoded Data"
+        actions={
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              className="rounded-md border border-blue-400/40 bg-[#07193c]/90 px-3 py-2 text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+              value={iterations}
+              onChange={(e) => setIterations(Number(e.target.value))}
+            >
+              <option value={20}>20 runs</option>
+              <option value={50}>50 runs</option>
+              <option value={100}>100 runs (SRS)</option>
+              <option value={150}>150 runs</option>
+            </select>
+            <button type="button" onClick={() => run(iterations)} disabled={loading} className="btn-primary text-xs">
+              <Play className="h-3.5 w-3.5" />
+              {loading ? "Measuring..." : "Re-run Benchmark"}
+            </button>
+          </div>
+        }
+      />
 
       {error && <ErrorAlert message={error} onRetry={() => run(iterations)} />}
 

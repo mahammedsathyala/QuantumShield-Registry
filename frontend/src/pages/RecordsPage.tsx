@@ -4,6 +4,7 @@ import { ArrowUpDown, ChevronLeft, ChevronRight, FilePlus2, Search } from "lucid
 import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 import type { LandRecord, Pagination } from "../types/registry";
 
@@ -76,19 +77,20 @@ export const RecordsPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">Registered Land Records</h2>
-          <p className="text-sm text-slate-500">
-            <strong>Signed</strong> confirms cryptographic signing at registration.{" "}
-            <strong>Verified</strong> confirms a live SHA-256 and ML-DSA-65 check passed.
-          </p>
-        </div>
-        <Link to="/register" className="btn-primary shrink-0">
-          <FilePlus2 className="h-4 w-4" />
-          New Record
-        </Link>
-      </div>
+      <TabHeroBanner
+        eyebrow="Registry Archive"
+        title="Registered Land Records"
+        description="Signed confirms cryptographic signing at registration. Verified confirms a live SHA-256 and ML-DSA-65 integrity check passed."
+        imageSrc="/images/tabs/tab-records.jpg"
+        imageAlt="Structured digital land registry records archive vault illustration"
+        badge="Canonicalized SHA-256"
+        actions={
+          <Link to="/register" className="btn-primary shrink-0">
+            <FilePlus2 className="h-4 w-4" />
+            New Record
+          </Link>
+        }
+      />
 
       {/* Filters */}
       <form onSubmit={handleSearchSubmit} className="panel p-4 grid grid-cols-1 md:grid-cols-12 gap-3">

@@ -1,5 +1,7 @@
 import React from "react";
-import { BookOpen, CheckSquare, Server, Shield } from "lucide-react";
+import { BookOpen, CheckSquare, PlayCircle, Server, Shield } from "lucide-react";
+import { DemoVideo } from "../components/DemoVideo";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 
 const ENDPOINTS = [
   ["POST", "/api/records", "Validate, canonicalize, SHA-256 hash, sign with ML-DSA-65, and persist"],
@@ -33,12 +35,34 @@ const DEMO_STEPS = [
 export const DocumentationPage: React.FC = () => {
   return (
     <div className="space-y-6 max-w-5xl">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900">System Documentation</h2>
-        <p className="text-sm text-slate-500">
-          Architecture overview, REST API contract, evaluator walkthrough, and security boundaries.
-        </p>
-      </div>
+      <TabHeroBanner
+        eyebrow="Architecture & API Reference"
+        title="System Documentation"
+        description="Layered architecture overview, REST API contract, evaluator walkthrough, concept demo video, and honest prototype security boundaries."
+        imageSrc="/images/tabs/tab-documentation.jpg"
+        imageAlt="Layered isometric system architecture blueprint illustration"
+        badge="SRS v1.0 Aligned"
+      />
+
+      {/* How It Works Demo Video */}
+      <section aria-labelledby="how-it-works-heading" className="panel overflow-hidden border-blue-900/20">
+        <div className="panel-header bg-[#041433] border-b border-blue-500/25">
+          <div className="flex items-center gap-2">
+            <PlayCircle className="h-4 w-4 text-cyan-300" />
+            <h3 id="how-it-works-heading" className="text-sm font-semibold text-white">
+              How It Works
+            </h3>
+          </div>
+          <span className="rounded-full bg-blue-600/25 border border-blue-400/30 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">
+            ML-DSA-65 • SHA-256
+          </span>
+        </div>
+        <div className="panel-body bg-gradient-to-b from-[#041433] to-[#020c22] p-4 sm:p-6">
+          <div className="mx-auto max-w-3xl">
+            <DemoVideo variant="dark" />
+          </div>
+        </div>
+      </section>
 
       {/* Pipeline Architecture */}
       <div className="panel">

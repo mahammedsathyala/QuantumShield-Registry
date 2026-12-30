@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Lock, Play, RefreshCw, ShieldCheck } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 
 export const CryptoSecurityPage: React.FC = () => {
@@ -63,19 +64,20 @@ export const CryptoSecurityPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-6xl">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">Cryptographic Security Module</h2>
-          <p className="text-sm text-slate-500">
-            Live status of the backend FIPS 204 ML-DSA-65 and SHA-256 implementation. Private keys
-            are never exposed.
-          </p>
-        </div>
-        <button type="button" onClick={handleSelfTest} className="btn-primary text-xs shrink-0">
-          <Play className="h-3.5 w-3.5" />
-          Run FIPS 204 Self-Test
-        </button>
-      </div>
+      <TabHeroBanner
+        eyebrow="Post-Quantum Security Core • FIPS 204"
+        title="Cryptographic Security Module"
+        description="Live status of the backend FIPS 204 ML-DSA-65, optional Hybrid Ed25519 companion key, and SHA-256 implementation. Private keys are never exposed."
+        imageSrc="/images/tabs/tab-crypto.jpg"
+        imageAlt="3D glowing module-lattice post-quantum cryptography matrix illustration"
+        badge="Key Rotation Ready"
+        actions={
+          <button type="button" onClick={handleSelfTest} className="btn-primary text-xs shrink-0">
+            <Play className="h-3.5 w-3.5" />
+            Run FIPS 204 Self-Test
+          </button>
+        }
+      />
 
       {/* Live Status Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { api, setStoredRoleToken } from "../services/api";
+import { DemoVideo } from "../components/DemoVideo";
 
 const MODULES = [
   {
@@ -173,6 +174,48 @@ export const HomePage: React.FC = () => {
   ]);
   const [loginStatus, setLoginStatus] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const demoVideoRef = useRef<HTMLVideoElement>(null);
+
+  const closeDemoModal = () => {
+    const video = demoVideoRef.current;
+    if (video) {
+      video.pause();
+      video.currentTime = 0;
+    }
+    setDemoModalOpen(false);
+  };
+
+  useEffect(() => {
+    if (!demoModalOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeDemoModal();
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", handleKeyDown);
+
+    const video = demoVideoRef.current;
+    if (video) {
+      video.currentTime = 0;
+      const playPromise = video.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {});
+      }
+    }
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      if (video) {
+        video.pause();
+        video.currentTime = 0;
+      }
+    };
+  }, [demoModalOpen]);
 
   useEffect(() => {
     api
@@ -633,43 +676,38 @@ export const HomePage: React.FC = () => {
         </div>
       </footer>
 
-      {/* ─── INTERACTIVE DEMO WALKTHROUGH MODAL ─── */}
+      {/* ─── DEMO VIDEO MODAL ─── */}
       {demoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-xl rounded-2xl border border-blue-400/25 bg-[#06183b] text-white shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold">5-Step Live Prototype Walkthrough</h3>
-                <p className="text-xs text-slate-300">Jump directly into any live step below</p>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="demo-video-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeDemoModal();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 sm:p-6 backdrop-blur-md"
+        >
+          <div className="w-full max-w-4xl rounded-2xl border border-blue-400/30 bg-[#041433]/95 text-white shadow-2xl shadow-blue-950/70 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-blue-400/20 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-7 w-7 rounded-lg bg-blue-600/25 border border-blue-400/40 flex items-center justify-center shrink-0">
+                  <Play className="h-3.5 w-3.5 text-cyan-300" />
+                </div>
+                <h3 id="demo-video-modal-title" className="text-sm sm:text-base font-bold truncate">
+                  QuantumShield Registry Demo
+                </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setDemoModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-white/10"
+                onClick={closeDemoModal}
+                aria-label="Close demo video"
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-blue-500/20 transition-colors"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="p-5 space-y-2.5 max-h-[70vh] overflow-y-auto">
-              {DEMO_STEPS.map((item) => (
-                <Link
-                  key={item.step}
-                  to={item.link}
-                  onClick={() => setDemoModalOpen(false)}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3.5 hover:bg-blue-600/25 hover:border-cyan-400/40 transition-colors"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="h-6 w-6 rounded-full bg-blue-600 text-xs font-bold flex items-center justify-center shrink-0">
-                      {item.step}
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold">{item.title}</p>
-                      <p className="text-xs text-slate-300 mt-0.5">{item.detail}</p>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-cyan-300 shrink-0 mt-1" />
-                </Link>
-              ))}
+            <div className="p-4 sm:p-6 bg-gradient-to-b from-[#041433] to-[#020c22]">
+              <DemoVideo ref={demoVideoRef} autoPlay variant="dark" />
             </div>
           </div>
         </div>
@@ -679,20 +717,35 @@ export const HomePage: React.FC = () => {
       {loginModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-blue-400/25 bg-[#06183b] text-white shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold">Select Governance Role</h3>
-                <p className="text-xs text-slate-300">
-                  Issues an HMAC-SHA256 role session and opens the console
-                </p>
-              </div>
+            <div className="relative h-28 overflow-hidden border-b border-white/10">
+              <img
+                src="/images/tabs/tab-login-auth.jpg"
+                alt="Secure biometric shield authentication portal illustration"
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover object-center opacity-90"
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(180deg, rgba(4,20,51,0.2) 0%, rgba(6,24,59,0.92) 100%)",
+                }}
+              />
               <button
                 type="button"
                 onClick={() => setLoginModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-white/10"
+                aria-label="Close login modal"
+                className="absolute top-3 right-3 p-1.5 rounded-lg bg-[#030f27]/70 text-slate-200 hover:bg-blue-600/40"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
+              <div className="absolute bottom-3 left-5">
+                <h3 className="text-base font-bold text-white">Select Governance Role</h3>
+                <p className="text-[11px] text-sky-200/90">
+                  Issues an HMAC-SHA256 role session and opens the console
+                </p>
+              </div>
             </div>
             <div className="p-5 space-y-2.5">
               {loginStatus && (

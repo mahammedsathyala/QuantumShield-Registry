@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, FileJson, Search, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 import type {
   LandRecord,
@@ -97,13 +98,14 @@ export const VerificationPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900">Record Integrity Verification</h2>
-        <p className="text-sm text-slate-500">
-          Recomputes the canonical SHA-256 hash directly from the live database record and verifies
-          the ML-DSA-65 (FIPS 204) digital signature using the registered public key.
-        </p>
-      </div>
+      <TabHeroBanner
+        eyebrow="Integrity Engine & Tamper Sandbox"
+        title="Record Integrity Verification"
+        description="Recomputes the canonical SHA-256 hash directly from the live database record and verifies the ML-DSA-65 (FIPS 204) signature using the externally pinned public key."
+        imageSrc="/images/tabs/tab-verification.jpg"
+        imageAlt="Cryptographic document laser verification scan illustration"
+        badge="Offline Proof Ready"
+      />
 
       {/* Lookup Card */}
       <div className="panel p-5 space-y-4">

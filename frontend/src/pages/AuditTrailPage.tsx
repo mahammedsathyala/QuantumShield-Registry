@@ -3,6 +3,7 @@ import { Activity, Download, ShieldAlert, ShieldCheck, Upload } from "lucide-rea
 import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 import type {
   AuditChainIntegrity,
@@ -105,46 +106,48 @@ export const AuditTrailPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900">Tamper-Evident Audit Trail</h2>
-          <p className="text-sm text-slate-500">
-            Hash-linked SHA-256 event log with ML-DSA-65 signed chain-head checkpoints.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={async () => {
-              setSimulatingRewrite(true);
-              setError(null);
-              try {
-                const res = await api.simulateAuditRewrite();
-                setRewriteSim(res);
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Rewrite simulation failed.");
-              } finally {
-                setSimulatingRewrite(false);
-              }
-            }}
-            disabled={simulatingRewrite || checkpoints.length === 0}
-            className="btn-danger text-xs"
-            title="Simulates full DB history rewrite in memory without altering SQLite"
-          >
-            <ShieldAlert className="h-4 w-4" />
-            {simulatingRewrite ? "Simulating..." : "Simulate DB Rewrite Attack"}
-          </button>
-          <button
-            type="button"
-            onClick={handleCreateCheckpoint}
-            disabled={checkpointing || !integrity || integrity.total_events === 0}
-            className="btn-primary text-xs"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            {checkpointing ? "Signing Head..." : "Create Signed Checkpoint"}
-          </button>
-        </div>
-      </div>
+      <TabHeroBanner
+        eyebrow="Tamper-Evident Ledger • SHA-256 Chain"
+        title="Tamper-Evident Audit Trail"
+        description="Hash-linked SHA-256 event log anchored by exportable ML-DSA-65 signed chain-head checkpoints to detect full-database history rewrites."
+        imageSrc="/images/tabs/tab-audit.jpg"
+        imageAlt="Hash-linked ledger blocks and cryptographic checkpoint seal illustration"
+        badge="Append-Only Triggers"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={async () => {
+                setSimulatingRewrite(true);
+                setError(null);
+                try {
+                  const res = await api.simulateAuditRewrite();
+                  setRewriteSim(res);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Rewrite simulation failed.");
+                } finally {
+                  setSimulatingRewrite(false);
+                }
+              }}
+              disabled={simulatingRewrite || checkpoints.length === 0}
+              className="btn-danger text-xs"
+              title="Simulates full DB history rewrite in memory without altering SQLite"
+            >
+              <ShieldAlert className="h-4 w-4" />
+              {simulatingRewrite ? "Simulating..." : "Simulate DB Rewrite Attack"}
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateCheckpoint}
+              disabled={checkpointing || !integrity || integrity.total_events === 0}
+              className="btn-primary text-xs"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {checkpointing ? "Signing Head..." : "Create Signed Checkpoint"}
+            </button>
+          </>
+        }
+      />
 
       {rewriteSim && (
         <div className="panel border-amber-300 bg-amber-50/50 p-5 space-y-2.5 text-xs">

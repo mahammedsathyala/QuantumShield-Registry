@@ -27,6 +27,7 @@ import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStat
 import { HashDisplay } from "../components/HashDisplay";
 import { StatCard } from "../components/StatCard";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 import type { DashboardSummary } from "../types/registry";
 import { formatDateTime } from "../utils/format";
@@ -85,41 +86,39 @@ export const OverviewPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Banner / Quick Actions */}
-      <div className="rounded-lg bg-navy-900 text-white p-6 border border-navy-700 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-300">
-            Quantum-Resistant Land Title Integrity Platform
-          </p>
-          <h2 className="text-xl font-bold tracking-tight">QuantumShield Registry Console</h2>
-          <p className="text-sm text-slate-300 max-w-2xl">
-            Every registered parcel is canonicalized, hashed with SHA-256, signed with FIPS 204{" "}
-            <span className="font-mono text-blue-200">{crypto_summary.signature_algorithm}</span>,
-            and anchored into a hash-linked tamper-evident audit trail.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5 shrink-0">
-          <Link to="/register" className="btn-primary">
-            <FilePlus2 className="h-4 w-4" />
-            Register Record
-          </Link>
-          <Link
-            to="/verify"
-            className="inline-flex items-center gap-2 rounded-md border border-navy-700 bg-navy-800 px-4 py-2 text-sm font-medium text-white hover:bg-navy-700 transition-colors"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            Verify Title
-          </Link>
-          <button
-            type="button"
-            onClick={handleSeedDemo}
-            disabled={seeding}
-            className="inline-flex items-center gap-2 rounded-md border border-blue-400/40 bg-blue-950/60 px-4 py-2 text-sm font-medium text-blue-100 hover:bg-blue-900/70 transition-colors disabled:opacity-50"
-          >
-            <Sparkles className="h-4 w-4" />
-            {seeding ? "Loading Demo Data..." : "Load Synthetic Demo"}
-          </button>
-        </div>
-      </div>
+      <TabHeroBanner
+        compact={false}
+        eyebrow="Quantum-Resistant Land Title Integrity Platform"
+        title="QuantumShield Registry Console"
+        description={`Every registered parcel is canonicalized, hashed with SHA-256, signed with FIPS 204 ${crypto_summary.signature_algorithm}, and anchored into a hash-linked tamper-evident audit trail.`}
+        imageSrc="/images/tabs/tab-dashboard.jpg"
+        imageAlt="QuantumShield Registry overview dashboard cybersecurity telemetry illustration"
+        badge="Live SQLite Metrics"
+        actions={
+          <>
+            <Link to="/register" className="btn-primary">
+              <FilePlus2 className="h-4 w-4" />
+              Register Record
+            </Link>
+            <Link
+              to="/verify"
+              className="inline-flex items-center gap-2 rounded-md border border-blue-400/35 bg-[#07193c]/80 px-4 py-2 text-sm font-medium text-white hover:bg-blue-900/60 transition-colors backdrop-blur-sm"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Verify Title
+            </Link>
+            <button
+              type="button"
+              onClick={handleSeedDemo}
+              disabled={seeding}
+              className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-blue-950/75 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors disabled:opacity-50 backdrop-blur-sm"
+            >
+              <Sparkles className="h-4 w-4" />
+              {seeding ? "Loading Demo Data..." : "Load Synthetic Demo"}
+            </button>
+          </>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">

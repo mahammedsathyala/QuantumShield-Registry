@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Download, ExternalLink, QrCode, ShieldCheck } from "lucide-react";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabHeroBanner } from "../components/TabHeroBanner";
 import { api } from "../services/api";
 import type { LandRecord } from "../types/registry";
 
@@ -55,13 +56,14 @@ export const QrVerificationPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900">QR Code Verification Center</h2>
-        <p className="text-sm text-slate-500">
-          Each QR code encodes ONLY the public verification URL containing the Registry ID — never
-          private signing keys or personal owner data.
-        </p>
-      </div>
+      <TabHeroBanner
+        eyebrow="Public Verification Portal • Privacy Masked"
+        title="QR Code Verification Center"
+        description="Each QR code encodes ONLY the public verification URL containing the Registry ID — never private signing keys or personal owner data."
+        imageSrc="/images/tabs/tab-qr-verify.jpg"
+        imageAlt="Smartphone scanning holographic QR code for instant land record verification"
+        badge="Zero PII in QR"
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="panel lg:col-span-1 overflow-hidden">
