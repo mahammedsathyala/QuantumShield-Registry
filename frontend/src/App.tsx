@@ -5,6 +5,7 @@ import { AuditTrailPage } from "./pages/AuditTrailPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { CryptoSecurityPage } from "./pages/CryptoSecurityPage";
 import { DocumentationPage } from "./pages/DocumentationPage";
+import { HomePage } from "./pages/HomePage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PublicVerifyPage } from "./pages/PublicVerifyPage";
 import { QrVerificationPage } from "./pages/QrVerificationPage";
@@ -19,12 +20,15 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Full-bleed public landing page */}
+        <Route path="/" element={<HomePage />} />
+
         {/* Standalone public QR verification route */}
         <Route path="/verify/:registryId" element={<PublicVerifyPage />} />
 
         {/* Main authenticated-style administrative console */}
         <Route element={<AppLayout />}>
-          <Route path="/" element={<OverviewPage />} />
+          <Route path="/dashboard" element={<OverviewPage />} />
           <Route path="/register" element={<RegistrationPage />} />
           <Route path="/records" element={<RecordsPage />} />
           <Route path="/records/:registryId" element={<RecordDetailPage />} />

@@ -71,7 +71,7 @@ export const PublicVerifyPage: React.FC = () => {
               <p className="text-[11px] text-slate-500">Public QR Verification Portal</p>
             </div>
           </div>
-          <Link to="/" className="text-xs font-medium text-blue-600 hover:underline">
+          <Link to="/dashboard" className="text-xs font-medium text-blue-600 hover:underline">
             Open Console
           </Link>
         </div>

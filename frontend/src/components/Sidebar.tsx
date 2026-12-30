@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
 import {
   Activity,
   ArrowRightLeft,
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 export const NAV_ITEMS = [
-  { to: "/", label: "Overview Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/dashboard", label: "Overview Dashboard", icon: LayoutDashboard, end: true },
   { to: "/register", label: "Land Registration", icon: FilePlus2 },
   { to: "/records", label: "Registry Records", icon: Database },
   { to: "/transfers", label: "Ownership Transfers", icon: ArrowRightLeft },
@@ -50,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => {
         }`}
       >
         <div className="h-16 px-5 border-b border-navy-700 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
             <div className="h-9 w-9 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
               <ShieldCheck className="h-5 w-5" />
             </div>
@@ -62,7 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => {
                 Land Title Registry
               </p>
             </div>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={onClose}
