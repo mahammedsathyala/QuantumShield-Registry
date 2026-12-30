@@ -23,7 +23,11 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.crypto.canonicalize import sha256_hex
-from app.crypto.key_store import _derive_aes_key, _load_or_create_master_passphrase
+from app.crypto.key_store import (
+    _decode_env_seed_b64,
+    _derive_aes_key,
+    _load_or_create_master_passphrase,
+)
 
 CLASSICAL_ALGORITHM_NAME = "Ed25519"
 EXPECTED_ED25519_PUB_BYTES = 32
@@ -45,22 +49,37 @@ def verify_ed25519_signature(public_key_bytes: bytes, signature_bytes: bytes, me
 
 
 class LocalEd25519KeyStore:
-    """Manages encrypted-at-rest classical Ed25519 companion key for hybrid mode."""
+    """Manages classical Ed25519 companion key from env secret or encrypted local keystore."""
 
-    def __init__(self, keystore_path: Path, passphrase: str | None = None):
+    def __init__(self, keystore_path: Path, passphrase: str | None = None, env_seed_b64: str | None = None):
         self.keystore_path = Path(keystore_path)
         self.keys_dir = self.keystore_path.parent
         self.env_passphrase = passphrase
+        self.env_seed_b64 = (env_seed_b64 or "").strip() or None
         self._cached_seed: bytes | None = None
         self._cached_pub_bytes: bytes | None = None
         self._cached_key_id: str | None = None
+        self._storage_mode: str = "local_encrypted_dev_keystore (AES-256-GCM + scrypt)"
 
     def ensure_initialized(self) -> tuple[str, bytes, str]:
         """Return (key_id, public_key_bytes, fingerprint_sha256)."""
         if self._cached_seed and self._cached_pub_bytes and self._cached_key_id:
             return self._cached_key_id, self._cached_pub_bytes, sha256_hex(self._cached_pub_bytes)
 
+        if self.env_seed_b64:
+            seed = _decode_env_seed_b64(self.env_seed_b64, "QS_ED25519_SEED_B64", expected_len=32)
+            sk = ed25519.Ed25519PrivateKey.from_private_bytes(seed)
+            pub_bytes = sk.public_key().public_bytes_raw()
+            fingerprint = sha256_hex(pub_bytes)
+            key_id = f"QS-ED25519-{fingerprint[:12].upper()}"
+            self._cached_seed = seed
+            self._cached_pub_bytes = pub_bytes
+            self._cached_key_id = key_id
+            self._storage_mode = "environment_secret (QS_ED25519_SEED_B64)"
+            return key_id, pub_bytes, fingerprint
+
         passphrase, _ = _load_or_create_master_passphrase(self.keys_dir, self.env_passphrase)
+        self._storage_mode = "local_encrypted_dev_keystore (AES-256-GCM + scrypt)"
 
         if self.keystore_path.exists():
             data = json.loads(self.keystore_path.read_text(encoding="utf-8"))
@@ -133,5 +152,7 @@ class LocalEd25519KeyStore:
             "algorithm": CLASSICAL_ALGORITHM_NAME,
             "fingerprint_sha256": fingerprint,
             "key_size_bytes": len(pub_bytes),
+            "storage_mode": self._storage_mode,
             "stored_in_sqlite": False,
+            "stored_in_database": False,
         }

@@ -22,6 +22,18 @@ def is_localhost_url(url: str) -> bool:
     return host in {"", "localhost", "127.0.0.1", "0.0.0.0", "::1"}
 
 
+def normalize_database_url(raw_url: str | None) -> str:
+    """Normalize Postgres URLs for SQLAlchemy + psycopg3 (Render uses postgres:// or postgresql://)."""
+    url = (raw_url or "").strip()
+    if not url:
+        return f"sqlite:///{(INSTANCE_DIR / 'quantumshield.db').as_posix()}"
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
 def _load_secret_key() -> str:
     env_key = os.environ.get("QS_SECRET_KEY")
     if env_key:
@@ -48,14 +60,24 @@ class Config:
         os.environ.get("QS_KEYSTORE_PATH", str(KEYS_DIR / "mldsa65_keystore.json"))
     )
     KEYSTORE_PASSPHRASE = os.environ.get("QS_KEYSTORE_PASSPHRASE")
+    MLDSA65_SEED_B64 = os.environ.get("QS_MLDSA65_SEED_B64")
+    ED25519_SEED_B64 = os.environ.get("QS_ED25519_SEED_B64")
     ED25519_KEYSTORE_PATH = Path(
         os.environ.get("QS_ED25519_KEYSTORE_PATH", str(KEYS_DIR / "ed25519_keystore.json"))
     )
 
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "QS_DATABASE_URI", f"sqlite:///{(INSTANCE_DIR / 'quantumshield.db').as_posix()}"
+    SQLALCHEMY_DATABASE_URI = normalize_database_url(
+        os.environ.get("DATABASE_URL") or os.environ.get("QS_DATABASE_URI")
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = (
+        {"pool_pre_ping": True, "pool_recycle": 300}
+        if SQLALCHEMY_DATABASE_URI.startswith("postgresql")
+        else {}
+    )
+
+    # Automatically seed 6 synthetic land records on startup when land_records table is empty
+    AUTO_SEED_DEMO = os.environ.get("QS_AUTO_SEED_DEMO", "true").lower() == "true"
 
     # Base URL embedded inside QR verification codes (MUST be set to public URL in production)
     FRONTEND_BASE_URL = (os.environ.get("QS_FRONTEND_URL") or "").strip().rstrip("/") or "http://localhost:5173"
@@ -100,3 +122,7 @@ class TestConfig(Config):
     TESTING = True
     ENVIRONMENT = "automated-testing"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {}
+    MLDSA65_SEED_B64 = None
+    ED25519_SEED_B64 = None
+    AUTO_SEED_DEMO = False

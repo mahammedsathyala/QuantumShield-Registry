@@ -18,8 +18,18 @@ services:
         value: "true"
       - key: QS_COOKIE_SECURE
         value: "true"
+      - key: QS_AUTO_SEED_DEMO
+        value: "true"
       - key: QS_SIGNING_MODE
         value: mldsa65
+      # Hosted Postgres connection string (Render Postgres, Neon, or Supabase)
+      - key: DATABASE_URL
+        sync: false
+      # Base64-encoded 32-byte signing seeds (keeps keys identical across restarts; never commit!)
+      - key: QS_MLDSA65_SEED_B64
+        sync: false
+      - key: QS_ED25519_SEED_B64
+        sync: false
       - key: QS_DEMO_USER_PASSWORD
         sync: false
       - key: QS_JUDGE_PASSWORD

@@ -46,7 +46,11 @@ def get_settings():
             "frontend_base_url": current_app.config["FRONTEND_BASE_URL"],
             "default_signing_mode": current_app.config.get("DEFAULT_SIGNING_MODE", "mldsa65"),
             "auth_enforced": True,
-            "database_engine": "SQLite (prototype only)",
+            "database_engine": (
+                "PostgreSQL (DATABASE_URL)"
+                if str(current_app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("postgresql")
+                else "SQLite (local fallback)"
+            ),
             "record_count": LandRecord.query.count(),
             "key_storage": key_meta,
             "valid_land_units": sorted(VALID_LAND_UNITS),

@@ -61,18 +61,33 @@ def _load_or_create_master_passphrase(keys_dir: Path, env_passphrase: str | None
     return secret_bytes, "local_dev_master_key_file"
 
 
-class LocalMLDSAKeyStore:
-    """Manages encrypted-at-rest ML-DSA-65 signing key material on the backend."""
+def _decode_env_seed_b64(raw_b64: str, env_name: str, expected_len: int = 32) -> bytes:
+    """Strictly decode a base64 private seed from an env var without leaking its value."""
+    try:
+        seed = base64.b64decode(raw_b64.strip(), validate=True)
+    except Exception as exc:
+        raise ValueError(f"Environment secret '{env_name}' is not valid base64.") from exc
+    if len(seed) != expected_len:
+        raise ValueError(
+            f"Environment secret '{env_name}' must decode to exactly {expected_len} bytes (got {len(seed)})."
+        )
+    return seed
 
-    def __init__(self, keystore_path: Path, passphrase: str | None = None):
+
+class LocalMLDSAKeyStore:
+    """Manages ML-DSA-65 signing key material from env secret or encrypted local keystore."""
+
+    def __init__(self, keystore_path: Path, passphrase: str | None = None, env_seed_b64: str | None = None):
         self.keystore_path = Path(keystore_path)
         self.keys_dir = self.keystore_path.parent
         self.pins_path = self.keys_dir / "trusted_public_keys.json"
         self.env_passphrase = passphrase
+        self.env_seed_b64 = (env_seed_b64 or "").strip() or None
         self._cached_seed: bytes | None = None
         self._cached_key_id: str | None = None
         self._cached_public_info: MLDSAKeyPairInfo | None = None
         self._passphrase_source: str | None = None
+        self._storage_mode: str = "local_encrypted_dev_keystore (AES-256-GCM + scrypt)"
 
     def _pin_public_key(self, key_id: str, fingerprint_sha256: str) -> None:
         """Pin public-key SHA-256 fingerprint outside SQLite (SRS FR-07 step 2)."""
@@ -98,12 +113,26 @@ class LocalMLDSAKeyStore:
             return None
 
     def ensure_initialized(self) -> tuple[str, MLDSAKeyPairInfo]:
-        """Load existing encrypted ML-DSA-65 keypair or generate and persist a new one."""
+        """Load ML-DSA-65 keypair from env secret, encrypted keystore file, or generate a new one."""
         if self._cached_seed and self._cached_key_id and self._cached_public_info:
             return self._cached_key_id, self._cached_public_info
 
+        # Preferred for stateless/ephemeral hosts (e.g. Render): load 32-byte seed from env secret
+        if self.env_seed_b64:
+            seed = _decode_env_seed_b64(self.env_seed_b64, "QS_MLDSA65_SEED_B64", expected_len=32)
+            pub_info = public_info_from_seed(seed)
+            key_id = f"QS-MLDSA65-{pub_info.fingerprint_sha256[:12].upper()}"
+            self._cached_seed = seed
+            self._cached_key_id = key_id
+            self._cached_public_info = pub_info
+            self._passphrase_source = "environment_variable:QS_MLDSA65_SEED_B64"
+            self._storage_mode = "environment_secret (QS_MLDSA65_SEED_B64)"
+            self._pin_public_key(key_id, pub_info.fingerprint_sha256)
+            return key_id, pub_info
+
         passphrase, source = _load_or_create_master_passphrase(self.keys_dir, self.env_passphrase)
         self._passphrase_source = source
+        self._storage_mode = "local_encrypted_dev_keystore (AES-256-GCM + scrypt)"
 
         if self.keystore_path.exists():
             data = json.loads(self.keystore_path.read_text(encoding="utf-8"))
@@ -171,9 +200,10 @@ class LocalMLDSAKeyStore:
             "standard": pub_info.standard,
             "fingerprint_sha256": pub_info.fingerprint_sha256,
             "key_size_bytes": pub_info.key_size_bytes,
-            "storage_mode": "local_encrypted_dev_keystore (AES-256-GCM + scrypt)",
+            "storage_mode": self._storage_mode,
             "passphrase_source": self._passphrase_source,
             "stored_in_sqlite": False,
+            "stored_in_database": False,
             "private_key_exposed": False,
         }
 

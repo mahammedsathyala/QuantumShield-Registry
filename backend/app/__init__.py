@@ -16,6 +16,7 @@ from app.crypto.hybrid_service import LocalEd25519KeyStore
 from app.crypto.key_store import LocalMLDSAKeyStore
 from app.extensions import db
 from app.models import gov_models as _gov_models  # noqa: F401
+from app.models.models import LandRecord
 from app.routes import (
     audit_bp,
     benchmarks_bp,
@@ -26,6 +27,7 @@ from app.routes import (
     system_bp,
     transfers_bp,
 )
+from app.services.demo_service import seed_demo_data
 from app.services.gov_seed import ensure_gov_demo_seed
 from app.services.registry_service import ensure_active_public_key
 from app.utils.validators import ValidationError
@@ -90,25 +92,76 @@ def _ensure_sqlite_columns() -> None:
             )
 
 
-def _ensure_sqlite_immutability_triggers(enabled: bool) -> None:
-    """Install SQLite append-only triggers blocking UPDATE/DELETE on versions and audit logs (SRS 6.7)."""
-    if not str(db.engine.url).startswith("sqlite"):
+IMMUTABLE_TABLES = ("record_versions", "audit_logs", "gov_audit_logs")
+
+
+def get_postgres_immutability_trigger_sql(enabled: bool = True) -> list[str]:
+    """Return idempotent PostgreSQL PL/pgSQL DDL blocking UPDATE/DELETE on append-only tables."""
+    if not enabled:
+        return [
+            f"DROP TRIGGER IF EXISTS trg_{tbl}_immutable ON {tbl};"
+            for tbl in IMMUTABLE_TABLES
+        ]
+    statements = [
+        """
+        CREATE OR REPLACE FUNCTION qs_block_mutation()
+        RETURNS trigger AS $$
+        BEGIN
+            RAISE EXCEPTION '% is append-only/immutable (% denied)', TG_TABLE_NAME, TG_OP;
+        END;
+        $$ LANGUAGE plpgsql;
+        """.strip()
+    ]
+    for tbl in IMMUTABLE_TABLES:
+        statements.append(f"DROP TRIGGER IF EXISTS trg_{tbl}_immutable ON {tbl};")
+        statements.append(
+            f"CREATE TRIGGER trg_{tbl}_immutable "
+            f"BEFORE UPDATE OR DELETE ON {tbl} "
+            f"FOR EACH ROW EXECUTE FUNCTION qs_block_mutation();"
+        )
+    return statements
+
+
+def _ensure_postgres_indexes() -> None:
+    """Create partial unique indexes on PostgreSQL matching SQLite protections."""
+    if not str(db.engine.url).startswith("postgresql"):
         return
-    trigger_ddls = [
-        "CREATE TRIGGER IF NOT EXISTS trg_record_versions_no_update BEFORE UPDATE ON record_versions BEGIN SELECT RAISE(ABORT, 'record_versions is immutable'); END;",
-        "CREATE TRIGGER IF NOT EXISTS trg_record_versions_no_delete BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'record_versions is immutable'); END;",
-        "CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;",
-        "CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;",
-    ]
-    drop_ddls = [
-        "DROP TRIGGER IF EXISTS trg_record_versions_no_update;",
-        "DROP TRIGGER IF EXISTS trg_record_versions_no_delete;",
-        "DROP TRIGGER IF EXISTS trg_audit_logs_no_update;",
-        "DROP TRIGGER IF EXISTS trg_audit_logs_no_delete;",
-    ]
     with db.engine.begin() as conn:
-        for ddl in (trigger_ddls if enabled else drop_ddls):
-            conn.execute(text(ddl))
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_gov_users_identity_ref_hash "
+                "ON gov_users(identity_ref_hash) WHERE identity_ref_hash IS NOT NULL"
+            )
+        )
+
+
+def _ensure_immutability_triggers(enabled: bool) -> None:
+    """Install append-only triggers blocking UPDATE/DELETE on versions and audit logs (SQLite & Postgres)."""
+    url = str(db.engine.url)
+    if url.startswith("sqlite"):
+        trigger_ddls = [
+            "CREATE TRIGGER IF NOT EXISTS trg_record_versions_no_update BEFORE UPDATE ON record_versions BEGIN SELECT RAISE(ABORT, 'record_versions is immutable'); END;",
+            "CREATE TRIGGER IF NOT EXISTS trg_record_versions_no_delete BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'record_versions is immutable'); END;",
+            "CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;",
+            "CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;",
+            "CREATE TRIGGER IF NOT EXISTS trg_gov_audit_logs_no_update BEFORE UPDATE ON gov_audit_logs BEGIN SELECT RAISE(ABORT, 'gov_audit_logs is append-only'); END;",
+            "CREATE TRIGGER IF NOT EXISTS trg_gov_audit_logs_no_delete BEFORE DELETE ON gov_audit_logs BEGIN SELECT RAISE(ABORT, 'gov_audit_logs is append-only'); END;",
+        ]
+        drop_ddls = [
+            "DROP TRIGGER IF EXISTS trg_record_versions_no_update;",
+            "DROP TRIGGER IF EXISTS trg_record_versions_no_delete;",
+            "DROP TRIGGER IF EXISTS trg_audit_logs_no_update;",
+            "DROP TRIGGER IF EXISTS trg_audit_logs_no_delete;",
+            "DROP TRIGGER IF EXISTS trg_gov_audit_logs_no_update;",
+            "DROP TRIGGER IF EXISTS trg_gov_audit_logs_no_delete;",
+        ]
+        with db.engine.begin() as conn:
+            for ddl in (trigger_ddls if enabled else drop_ddls):
+                conn.execute(text(ddl))
+    elif url.startswith("postgresql"):
+        with db.engine.begin() as conn:
+            for ddl in get_postgres_immutability_trigger_sql(enabled=enabled):
+                conn.execute(text(ddl))
 
 
 def create_app(config_class: type[Config] = Config) -> Flask:
@@ -143,16 +196,25 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}}, supports_credentials=True)
     db.init_app(app)
 
-    # Initialize local encrypted ML-DSA-65 keystore & optional Ed25519 hybrid companion keystore
+    # Initialize ML-DSA-65 keystore & optional Ed25519 companion keystore (env secrets preferred in prod)
+    if env_name in {"production", "prod", "prototype-production"} and not app.config.get("TESTING"):
+        if not app.config.get("MLDSA65_SEED_B64"):
+            app.logger.warning(
+                "QS_MLDSA65_SEED_B64 is not set. Signing keys will be stored on local disk "
+                "and lost on Render restarts/redeploys. Set QS_MLDSA65_SEED_B64 (base64 of 32 bytes)."
+            )
+
     keystore = LocalMLDSAKeyStore(
         keystore_path=app.config["KEYSTORE_PATH"],
         passphrase=app.config.get("KEYSTORE_PASSPHRASE"),
+        env_seed_b64=app.config.get("MLDSA65_SEED_B64"),
     )
     app.extensions["keystore"] = keystore
 
     ed25519_keystore = LocalEd25519KeyStore(
         keystore_path=app.config["ED25519_KEYSTORE_PATH"],
         passphrase=app.config.get("KEYSTORE_PASSPHRASE"),
+        env_seed_b64=app.config.get("ED25519_SEED_B64"),
     )
     app.extensions["ed25519_keystore"] = ed25519_keystore
 
@@ -316,8 +378,11 @@ npm run dev</pre>
     with app.app_context():
         db.create_all()
         _ensure_sqlite_columns()
-        _ensure_sqlite_immutability_triggers(bool(app.config.get("ENABLE_IMMUTABILITY_TRIGGERS", True)))
+        _ensure_postgres_indexes()
+        _ensure_immutability_triggers(bool(app.config.get("ENABLE_IMMUTABILITY_TRIGGERS", True)))
         ensure_active_public_key()
         ensure_gov_demo_seed()
+        if app.config.get("AUTO_SEED_DEMO", False) and LandRecord.query.count() == 0:
+            seed_demo_data()
 
     return app
