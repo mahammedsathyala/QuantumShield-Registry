@@ -1465,7 +1465,7 @@ def admin_list_users():
 
 
 @gov_bp.post("/admin/users")
-@gov_require_permission("users.manage")
+@gov_require_permission("users.manage", block_judge=True)
 def admin_create_user():
     """Create a government officer with a system-generated unique User ID & temp password.
 
@@ -1653,7 +1653,7 @@ def admin_create_user():
 
 
 @gov_bp.post("/admin/users/<int:user_id>/activate")
-@gov_require_permission("users.manage")
+@gov_require_permission("users.manage", block_judge=True)
 def admin_activate_user(user_id: int):
     admin: GovUser = g.gov_user
     target = db.session.get(GovUser, user_id)
@@ -1679,7 +1679,7 @@ def admin_activate_user(user_id: int):
 
 
 @gov_bp.post("/admin/users/<int:user_id>/deactivate")
-@gov_require_permission("users.manage")
+@gov_require_permission("users.manage", block_judge=True)
 def admin_deactivate_user(user_id: int):
     admin: GovUser = g.gov_user
     target = db.session.get(GovUser, user_id)
@@ -1703,7 +1703,7 @@ def admin_deactivate_user(user_id: int):
 
 
 @gov_bp.patch("/admin/users/<int:user_id>")
-@gov_require_permission("users.manage")
+@gov_require_permission("users.manage", block_judge=True)
 def admin_update_user(user_id: int):
     admin: GovUser = g.gov_user
     target = db.session.get(GovUser, user_id)
@@ -1774,7 +1774,7 @@ def admin_update_user(user_id: int):
 
 
 @gov_bp.post("/admin/users/<int:user_id>/reset-password")
-@gov_require_permission("users.manage")
+@gov_require_permission("users.manage", block_judge=True)
 def admin_reset_user_password(user_id: int):
     admin: GovUser = g.gov_user
     target = db.session.get(GovUser, user_id)

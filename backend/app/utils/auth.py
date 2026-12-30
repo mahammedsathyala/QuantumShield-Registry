@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from functools import wraps
 
-from flask import g, jsonify, request
+from flask import g, has_request_context, jsonify, request
 
 from app.utils.gov_auth import (
     enforce_csrf_if_cookie_auth,
@@ -37,6 +37,8 @@ ROLE_DESCRIPTIONS = {
 
 def get_current_actor() -> dict | None:
     """Return authenticated officer actor dict from `gov_sessions`, or None."""
+    if not has_request_context():
+        return None
     user = getattr(g, "gov_user", None)
     if user is None:
         sess, user = resolve_authenticated_session()

@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlparse
 from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy import asc, desc, or_
 
+from app.config import is_localhost_url
 from app.models.models import LandRecord, RecordVersion, VerificationLog
 from app.services.registry_service import (
     build_portable_proof_bundle,
@@ -393,12 +394,25 @@ def get_record_qr(registry_id: str):
     if not record:
         return jsonify({"error": f"Record '{registry_id}' not found."}), 404
 
-    base_url = current_app.config["FRONTEND_BASE_URL"].rstrip("/")
+    base_url = str(current_app.config.get("FRONTEND_BASE_URL") or "").strip().rstrip("/")
+    env_name = str(current_app.config.get("ENVIRONMENT", "")).lower()
+    is_prod_like = env_name in {"production", "prod", "prototype-production"}
+
     requested_origin = (request.args.get("origin") or "").strip().rstrip("/")
     if requested_origin:
         allowed_origins = {o.rstrip("/") for o in current_app.config.get("CORS_ORIGINS", [])}
-        if requested_origin in allowed_origins or requested_origin == base_url:
+        allow_override = (requested_origin in allowed_origins or requested_origin == base_url) and not (
+            is_prod_like and is_localhost_url(requested_origin)
+        )
+        if allow_override:
             base_url = requested_origin
+
+    if is_prod_like and is_localhost_url(base_url):
+        current_app.logger.warning(
+            "Generating QR code with localhost URL (%s) in %s; set QS_FRONTEND_URL to your public URL.",
+            base_url,
+            env_name,
+        )
     verification_url = f"{base_url}/verify/{record.registry_id}"
 
     # Optional JSON metadata mode so frontend can render the verification URL alongside PNG

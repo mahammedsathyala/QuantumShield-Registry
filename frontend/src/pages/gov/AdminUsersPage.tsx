@@ -57,6 +57,7 @@ const STATUS_BADGE: Record<string, string> = {
 
 export const AdminUsersPage: React.FC = () => {
   const { user: currentAdmin } = useGovAuth();
+  const isJudge = Boolean(currentAdmin?.is_judge_account);
   const [users, setUsers] = useState<GovUser[]>([]);
   const [roles, setRoles] = useState<RoleInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -243,16 +244,29 @@ export const AdminUsersPage: React.FC = () => {
         badge={`${users.length} account${users.length === 1 ? "" : "s"}`}
         subtitle="System generates unique Officer User IDs and CSPRNG temporary passwords. Duplicate officer names are supported; accounts require unique verified email & service ID."
         actions={
-          <button
-            type="button"
-            onClick={() => setShowCreate((v) => !v)}
-            className="btn-primary text-xs shrink-0"
-          >
-            <UserPlus className="h-4 w-4" />
-            {showCreate ? "Close Form" : "Register New Officer"}
-          </button>
+          !isJudge ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate((v) => !v)}
+              className="btn-primary text-xs shrink-0"
+            >
+              <UserPlus className="h-4 w-4" />
+              {showCreate ? "Close Form" : "Register New Officer"}
+            </button>
+          ) : (
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800 shrink-0">
+              Judge Account • Read-Only
+            </span>
+          )
         }
       />
+
+      {isJudge && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
+          Judge demo accounts can view officers and roles, but creating, editing, enabling,
+          disabling, or resetting user accounts is disabled (server-enforced 403).
+        </div>
+      )}
 
       {error && <ErrorAlert message={error} />}
       {notice && (
@@ -447,6 +461,10 @@ export const AdminUsersPage: React.FC = () => {
                       {formatDateTime(u.last_login_at)}
                     </td>
                     <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                      {isJudge ? (
+                        <span className="text-[11px] text-slate-400">Read-only</span>
+                      ) : (
+                        <>
                       <button
                         type="button"
                         onClick={() => {
@@ -486,6 +504,8 @@ export const AdminUsersPage: React.FC = () => {
                         >
                           Deactivate
                         </button>
+                      )}
+                        </>
                       )}
                     </td>
                   </tr>

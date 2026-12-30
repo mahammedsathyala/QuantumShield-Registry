@@ -5,10 +5,21 @@ from __future__ import annotations
 import os
 import secrets
 from pathlib import Path
+from urllib.parse import urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 INSTANCE_DIR = BASE_DIR / "instance"
 KEYS_DIR = INSTANCE_DIR / "keys"
+
+
+def is_localhost_url(url: str) -> bool:
+    """Return True if url is empty or targets a local loopback host."""
+    clean = (url or "").strip()
+    if not clean:
+        return True
+    parsed = urlparse(clean if "://" in clean else f"http://{clean}")
+    host = (parsed.hostname or "").lower()
+    return host in {"", "localhost", "127.0.0.1", "0.0.0.0", "::1"}
 
 
 def _load_secret_key() -> str:
@@ -46,8 +57,8 @@ class Config:
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # Base URL embedded inside QR verification codes (set to LAN IP for phone scanning)
-    FRONTEND_BASE_URL = os.environ.get("QS_FRONTEND_URL", "http://localhost:5173")
+    # Base URL embedded inside QR verification codes (MUST be set to public URL in production)
+    FRONTEND_BASE_URL = (os.environ.get("QS_FRONTEND_URL") or "").strip().rstrip("/") or "http://localhost:5173"
 
     # Optional signing mode: "mldsa65" (default FIPS 204) or "hybrid" (Ed25519 + ML-DSA-65)
     DEFAULT_SIGNING_MODE = os.environ.get("QS_SIGNING_MODE", "mldsa65")

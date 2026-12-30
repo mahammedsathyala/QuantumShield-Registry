@@ -11,7 +11,7 @@ from flask_cors import CORS
 from sqlalchemy import text
 from werkzeug.exceptions import HTTPException
 
-from app.config import Config
+from app.config import Config, is_localhost_url
 from app.crypto.hybrid_service import LocalEd25519KeyStore
 from app.crypto.key_store import LocalMLDSAKeyStore
 from app.extensions import db
@@ -123,6 +123,22 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
+
+    env_name = str(app.config.get("ENVIRONMENT", "")).lower()
+    frontend_base = str(app.config.get("FRONTEND_BASE_URL") or "").strip()
+    if env_name in {"production", "prod"} and not app.config.get("TESTING"):
+        if is_localhost_url(frontend_base):
+            raise RuntimeError(
+                "QS_FRONTEND_URL must be set to a non-localhost public URL when QS_ENV=production."
+            )
+    elif env_name == "prototype-production" and not app.config.get("TESTING"):
+        if is_localhost_url(frontend_base):
+            app.logger.warning(
+                "QS_FRONTEND_URL is unset or points to localhost (%s). "
+                "QR verification codes scanned on phones will NOT work until QS_FRONTEND_URL "
+                "is set to your live Render URL (e.g. https://<your-app>.onrender.com).",
+                frontend_base,
+            )
 
     CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}}, supports_credentials=True)
     db.init_app(app)

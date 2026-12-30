@@ -346,3 +346,146 @@ def test_simulate_rewrite_never_mutates_real_audit_log(app, vro_client, state_hq
         assert before == after
         assert verify_audit_chain()["chain_valid"] is True
         assert LandRecord.query.count() == 1
+
+
+def test_judge_state_hq_blocked_from_all_gov_admin_mutations(app, state_hq_client):
+    with app.app_context():
+        target = GovUser.query.filter_by(username="vro_madhapur").first()
+        assert target is not None
+        target_id = target.id
+
+    judge_raw, judge_csrf = _login_judge_hq(app)
+    hdrs = {"X-CSRF-Token": judge_csrf}
+
+    # Read-only listing stays accessible
+    assert judge_raw.get("/api/gov/admin/users").status_code == 200
+    assert judge_raw.get("/api/gov/admin/roles").status_code == 200
+
+    # All 5 mutating /api/gov/admin/users* endpoints must return 403 JUDGE_ACTION_FORBIDDEN
+    create_resp = judge_raw.post(
+        "/api/gov/admin/users",
+        json={
+            "full_name": "Blocked Officer",
+            "email": "blocked.judge@demo.local",
+            "identity_ref": "TS-BLOCK-001",
+            "role": "VRO",
+            "jurisdiction": {"state": "Telangana", "district": "Hyderabad", "mandal": "Serilingampally", "village": "Kondapur"},
+        },
+        headers=hdrs,
+    )
+    assert create_resp.status_code == 403
+    assert create_resp.get_json()["error_code"] == "JUDGE_ACTION_FORBIDDEN"
+
+    for method, url, payload in (
+        ("post", f"/api/gov/admin/users/{target_id}/activate", {}),
+        ("post", f"/api/gov/admin/users/{target_id}/deactivate", {}),
+        ("patch", f"/api/gov/admin/users/{target_id}", {"is_active": False}),
+        ("post", f"/api/gov/admin/users/{target_id}/reset-password", {}),
+    ):
+        resp = getattr(judge_raw, method)(url, json=payload, headers=hdrs)
+        assert resp.status_code == 403, f"Expected 403 for {method.upper()} {url}, got {resp.status_code}"
+        assert resp.get_json()["error_code"] == "JUDGE_ACTION_FORBIDDEN"
+
+    # Real STATE_HQ account is unaffected
+    real_create = state_hq_client.post(
+        "/api/gov/admin/users",
+        json={
+            "full_name": "Allowed Officer",
+            "email": "allowed.hq@demo.local",
+            "identity_ref": "TS-ALLOW-001",
+            "role": "VRO",
+            "jurisdiction": {"state": "Telangana", "district": "Hyderabad", "mandal": "Serilingampally", "village": "Kondapur"},
+        },
+    )
+    assert real_create.status_code == 201
+
+
+def test_qr_url_uses_frontend_url_in_production_and_warns_or_fails_on_localhost(caplog):
+    import logging
+    import pytest
+
+    # 1. Strict QS_ENV=production fails fast when FRONTEND_BASE_URL is localhost
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+
+        class StrictProdLocalhostConfig(TestConfig):
+            TESTING = False
+            ENVIRONMENT = "production"
+            FRONTEND_BASE_URL = "http://localhost:5173"
+            INSTANCE_DIR = tmp_path / "instance"
+            KEYS_DIR = tmp_path / "instance" / "keys"
+            KEYSTORE_PATH = tmp_path / "instance" / "keys" / "mldsa65_keystore.json"
+            ED25519_KEYSTORE_PATH = tmp_path / "instance" / "keys" / "ed25519_keystore.json"
+            KEYSTORE_PASSPHRASE = "strict-prod-test-passphrase"
+
+        with pytest.raises(RuntimeError, match="QS_FRONTEND_URL"):
+            create_app(StrictProdLocalhostConfig)
+
+    # 2. prototype-production logs a clear warning when FRONTEND_BASE_URL is localhost
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+
+        class ProtoProdLocalhostConfig(TestConfig):
+            TESTING = False
+            ENVIRONMENT = "prototype-production"
+            FRONTEND_BASE_URL = "http://localhost:5173"
+            INSTANCE_DIR = tmp_path / "instance"
+            KEYS_DIR = tmp_path / "instance" / "keys"
+            KEYSTORE_PATH = tmp_path / "instance" / "keys" / "mldsa65_keystore.json"
+            ED25519_KEYSTORE_PATH = tmp_path / "instance" / "keys" / "ed25519_keystore.json"
+            KEYSTORE_PASSPHRASE = "proto-prod-test-passphrase"
+
+        with caplog.at_level(logging.WARNING):
+            proto_app = create_app(ProtoProdLocalhostConfig)
+        assert any("QS_FRONTEND_URL" in rec.message and "localhost" in rec.message for rec in caplog.records)
+        with proto_app.app_context():
+            from app.extensions import db
+            db.session.remove()
+            db.drop_all()
+
+    # 3. Non-localhost QS_FRONTEND_URL is used in QR metadata and ignores ?origin=localhost in prod
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+
+        class ProdPublicUrlConfig(TestConfig):
+            TESTING = False
+            ENVIRONMENT = "prototype-production"
+            FRONTEND_BASE_URL = "https://quantumshield.onrender.com"
+            CORS_ORIGINS = ["https://quantumshield.onrender.com", "http://localhost:5173"]
+            INSTANCE_DIR = tmp_path / "instance"
+            KEYS_DIR = tmp_path / "instance" / "keys"
+            KEYSTORE_PATH = tmp_path / "instance" / "keys" / "mldsa65_keystore.json"
+            ED25519_KEYSTORE_PATH = tmp_path / "instance" / "keys" / "ed25519_keystore.json"
+            KEYSTORE_PASSPHRASE = "prod-url-test-passphrase"
+
+        prod_app = create_app(ProdPublicUrlConfig)
+        with prod_app.app_context():
+            from app.extensions import db
+            from app.services.registry_service import register_land_record
+
+            created = register_land_record(
+                {
+                    "owner_full_name": "QR Live Owner",
+                    "guardian_name": "QR Guardian",
+                    "district": "Hyderabad",
+                    "mandal": "Serilingampally",
+                    "village": "Madhapur",
+                    "survey_number": "321/Q",
+                    "plot_number": "P-9",
+                    "land_area": "200",
+                    "land_unit": "Sq. Yards",
+                    "land_classification": "Residential",
+                    "registration_date": "2026-12-01",
+                    "document_reference_number": "DOC-QR-PROD-1",
+                }
+            )
+            reg_id = created["registry_id"]
+            c = prod_app.test_client()
+            meta = c.get(f"/api/records/{reg_id}/qr?format=json&origin=http://localhost:5173")
+            assert meta.status_code == 200
+            url = meta.get_json()["verification_url"]
+            assert url == f"https://quantumshield.onrender.com/verify/{reg_id}"
+            assert "localhost" not in url
+            db.session.remove()
+            db.drop_all()
+

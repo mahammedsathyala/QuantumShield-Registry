@@ -371,6 +371,8 @@ def enforce_csrf_if_cookie_auth(sess: GovSession, user: GovUser | None = None):
 
 
 def resolve_authenticated_session() -> tuple[GovSession | None, GovUser | None]:
+    if not has_request_context():
+        return None, None
     raw_token, auth_source = _extract_raw_session_token()
     g.gov_auth_source = None
     if not raw_token:
@@ -604,8 +606,8 @@ def gov_require_auth(fn=None, *, allow_password_change_pending: bool = False):
     return decorator
 
 
-def gov_require_permission(*permissions: str):
-    """Require authentication AND at least all listed permissions."""
+def gov_require_permission(*permissions: str, block_judge: bool = False):
+    """Require authentication AND at least all listed permissions (optionally blocking judge accounts)."""
 
     def decorator(fn):
         @wraps(fn)
@@ -629,6 +631,26 @@ def gov_require_permission(*permissions: str):
                         {
                             "error_code": "FORBIDDEN",
                             "error": f"Access denied. Role '{user.role.code}' lacks required permission(s): {', '.join(missing)}.",
+                        }
+                    ),
+                    403,
+                )
+            if block_judge and bool(user.is_judge_account):
+                log_gov_audit(
+                    action="JUDGE_ACTION_BLOCKED",
+                    target_type="ENDPOINT",
+                    target_id=request.path,
+                    outcome="DENIED",
+                    actor=user,
+                    jurisdiction_scope=format_jurisdiction_label(user),
+                    details={"reason": "judge_account_admin_mutation_blocked", "method": request.method},
+                    commit=True,
+                )
+                return (
+                    jsonify(
+                        {
+                            "error_code": "JUDGE_ACTION_FORBIDDEN",
+                            "error": "Judge demo accounts cannot create, edit, enable, disable, or reset user accounts.",
                         }
                     ),
                     403,
