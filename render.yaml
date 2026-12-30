@@ -4,7 +4,9 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: QS_ENV
         value: prototype-production
