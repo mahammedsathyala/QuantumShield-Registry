@@ -249,6 +249,7 @@ export interface BenchmarkEntry {
   quantum_resistant: boolean;
   nist_category: string;
   keygen_iterations: number;
+  warmup_iterations?: number;
   sign_verify_iterations: number;
   keygen: { mean_ms: number; median_ms: number; p95_ms?: number; min_ms: number; max_ms: number };
   sign: { mean_ms: number; median_ms: number; p95_ms?: number; min_ms: number; max_ms: number };
@@ -261,6 +262,7 @@ export interface BenchmarkEntry {
 export interface BenchmarkResponse {
   measured_at: string;
   iterations: number;
+  warmup_iterations?: number;
   total_elapsed_ms: number;
   payload_bytes: number;
   results: BenchmarkEntry[];

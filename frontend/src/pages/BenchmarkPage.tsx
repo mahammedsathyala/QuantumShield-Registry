@@ -94,7 +94,9 @@ export const BenchmarkPage: React.FC = () => {
                     <h3 className="text-sm font-semibold text-slate-900">
                       Sign & Verify Latency (Mean ms)
                     </h3>
-                    <p className="text-xs text-slate-500">Lower is faster • {data.iterations} measured runs</p>
+                    <p className="text-xs text-slate-500">
+                      Lower is faster • {data.iterations} measured runs ({data.warmup_iterations ?? 5} discarded warm-up runs)
+                    </p>
                   </div>
                 </div>
                 <div className="panel-body h-72">
@@ -147,7 +149,7 @@ export const BenchmarkPage: React.FC = () => {
                   <h3 className="text-sm font-semibold text-slate-900">Measured Results Table</h3>
                 </div>
                 <span className="text-xs text-slate-500">
-                  Total elapsed: {data.total_elapsed_ms} ms • Payload: {data.payload_bytes} bytes
+                  Warm-up discarded: {data.warmup_iterations ?? 5} • Total elapsed: {data.total_elapsed_ms} ms • Payload: {data.payload_bytes} bytes
                 </span>
               </div>
               <div className="overflow-x-auto">
@@ -156,10 +158,12 @@ export const BenchmarkPage: React.FC = () => {
                     <tr>
                       <th className="px-4 py-3 text-left font-semibold">Algorithm</th>
                       <th className="px-4 py-3 text-left font-semibold">Quantum-Safe</th>
-                      <th className="px-4 py-3 text-right font-semibold">Keygen (ms)</th>
-                      <th className="px-4 py-3 text-right font-semibold">Sign (ms)</th>
+                      <th className="px-4 py-3 text-right font-semibold">Keygen Mean</th>
+                      <th className="px-4 py-3 text-right font-semibold">Sign Mean</th>
+                      <th className="px-4 py-3 text-right font-semibold">Sign Median</th>
                       <th className="px-4 py-3 text-right font-semibold">Sign p95</th>
-                      <th className="px-4 py-3 text-right font-semibold">Verify (ms)</th>
+                      <th className="px-4 py-3 text-right font-semibold">Verify Mean</th>
+                      <th className="px-4 py-3 text-right font-semibold">Verify Median</th>
                       <th className="px-4 py-3 text-right font-semibold">Verify p95</th>
                       <th className="px-4 py-3 text-right font-semibold">Pub Key (B)</th>
                       <th className="px-4 py-3 text-right font-semibold">Sig Size (B)</th>
@@ -190,8 +194,10 @@ export const BenchmarkPage: React.FC = () => {
                         </td>
                         <td className="px-4 py-3 text-right font-mono">{r.keygen.mean_ms.toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.sign.mean_ms.toFixed(4)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-700">{r.sign.median_ms.toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono text-slate-600">{(r.sign.p95_ms ?? r.sign.max_ms).toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.verify.mean_ms.toFixed(4)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-700">{r.verify.median_ms.toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono text-slate-600">{(r.verify.p95_ms ?? r.verify.max_ms).toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.public_key_bytes}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.signature_bytes}</td>

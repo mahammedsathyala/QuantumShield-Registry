@@ -44,13 +44,14 @@ def _summarize(samples_ms: list[float]) -> dict:
     }
 
 
-def _bench_rsa_2048(iterations: int) -> dict:
+def _bench_rsa_2048(iterations: int, warmup: int) -> dict:
     keygen_ms, sign_ms, verify_ms = [], [], []
-    # Warm-up
+    # Discarded warm-up runs before timing
     wsk = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     wpk = wsk.public_key()
-    wsig = wsk.sign(SAMPLE_MESSAGE, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
-    wpk.verify(wsig, SAMPLE_MESSAGE, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
+    for _ in range(warmup):
+        wsig = wsk.sign(SAMPLE_MESSAGE, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
+        wpk.verify(wsig, SAMPLE_MESSAGE, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH), hashes.SHA256())
 
     # RSA keygen is slower; cap keygen samples gently while still measuring honestly
     keygen_iters = min(iterations, 5)
@@ -87,6 +88,8 @@ def _bench_rsa_2048(iterations: int) -> dict:
         "family": "Integer Factorization",
         "quantum_resistant": False,
         "nist_category": "Classical (~112-bit)",
+        "warmup_iterations": warmup,
+        "keygen_warmup_iterations": 1,
         "keygen_iterations": keygen_iters,
         "sign_verify_iterations": iterations,
         "keygen": _summarize(keygen_ms),
@@ -98,12 +101,14 @@ def _bench_rsa_2048(iterations: int) -> dict:
     }
 
 
-def _bench_ecdsa_p256(iterations: int) -> dict:
+def _bench_ecdsa_p256(iterations: int, warmup: int) -> dict:
     keygen_ms, sign_ms, verify_ms = [], [], []
     wsk = ec.generate_private_key(ec.SECP256R1())
-    wpk = wsk.public_key()
-    wsig = wsk.sign(SAMPLE_MESSAGE, ec.ECDSA(hashes.SHA256()))
-    wpk.verify(wsig, SAMPLE_MESSAGE, ec.ECDSA(hashes.SHA256()))
+    for _ in range(warmup):
+        wsk = ec.generate_private_key(ec.SECP256R1())
+        wpk = wsk.public_key()
+        wsig = wsk.sign(SAMPLE_MESSAGE, ec.ECDSA(hashes.SHA256()))
+        wpk.verify(wsig, SAMPLE_MESSAGE, ec.ECDSA(hashes.SHA256()))
 
     for _ in range(iterations):
         t0 = time.perf_counter()
@@ -129,6 +134,7 @@ def _bench_ecdsa_p256(iterations: int) -> dict:
         "family": "Elliptic Curve (ECDLP)",
         "quantum_resistant": False,
         "nist_category": "Classical (~128-bit)",
+        "warmup_iterations": warmup,
         "keygen_iterations": iterations,
         "sign_verify_iterations": iterations,
         "keygen": _summarize(keygen_ms),
@@ -140,12 +146,14 @@ def _bench_ecdsa_p256(iterations: int) -> dict:
     }
 
 
-def _bench_ed25519(iterations: int) -> dict:
+def _bench_ed25519(iterations: int, warmup: int) -> dict:
     keygen_ms, sign_ms, verify_ms = [], [], []
     wsk = ed25519.Ed25519PrivateKey.generate()
-    wpk = wsk.public_key()
-    wsig = wsk.sign(SAMPLE_MESSAGE)
-    wpk.verify(wsig, SAMPLE_MESSAGE)
+    for _ in range(warmup):
+        wsk = ed25519.Ed25519PrivateKey.generate()
+        wpk = wsk.public_key()
+        wsig = wsk.sign(SAMPLE_MESSAGE)
+        wpk.verify(wsig, SAMPLE_MESSAGE)
 
     for _ in range(iterations):
         t0 = time.perf_counter()
@@ -168,6 +176,7 @@ def _bench_ed25519(iterations: int) -> dict:
         "family": "Elliptic Curve (EdDSA)",
         "quantum_resistant": False,
         "nist_category": "Classical (~128-bit)",
+        "warmup_iterations": warmup,
         "keygen_iterations": iterations,
         "sign_verify_iterations": iterations,
         "keygen": _summarize(keygen_ms),
@@ -179,12 +188,14 @@ def _bench_ed25519(iterations: int) -> dict:
     }
 
 
-def _bench_mldsa65(iterations: int) -> dict:
+def _bench_mldsa65(iterations: int, warmup: int) -> dict:
     keygen_ms, sign_ms, verify_ms = [], [], []
     wsk = mldsa.MLDSA65PrivateKey.generate()
-    wpk = wsk.public_key()
-    wsig = wsk.sign(SAMPLE_MESSAGE, context=PQC_CONTEXT)
-    wpk.verify(wsig, SAMPLE_MESSAGE, context=PQC_CONTEXT)
+    for _ in range(warmup):
+        wsk = mldsa.MLDSA65PrivateKey.generate()
+        wpk = wsk.public_key()
+        wsig = wsk.sign(SAMPLE_MESSAGE, context=PQC_CONTEXT)
+        wpk.verify(wsig, SAMPLE_MESSAGE, context=PQC_CONTEXT)
 
     for _ in range(iterations):
         t0 = time.perf_counter()
@@ -207,6 +218,7 @@ def _bench_mldsa65(iterations: int) -> dict:
         "family": "Module-Lattice (Dilithium)",
         "quantum_resistant": True,
         "nist_category": "NIST PQC Level 3",
+        "warmup_iterations": warmup,
         "keygen_iterations": iterations,
         "sign_verify_iterations": iterations,
         "keygen": _summarize(keygen_ms),
@@ -218,14 +230,17 @@ def _bench_mldsa65(iterations: int) -> dict:
     }
 
 
-def _bench_hybrid_ed25519_mldsa65(iterations: int) -> dict:
+def _bench_hybrid_ed25519_mldsa65(iterations: int, warmup: int) -> dict:
     keygen_ms, sign_ms, verify_ms = [], [], []
     w_ed = ed25519.Ed25519PrivateKey.generate()
     w_pq = mldsa.MLDSA65PrivateKey.generate()
-    wsig_ed = w_ed.sign(SAMPLE_MESSAGE)
-    wsig_pq = w_pq.sign(SAMPLE_MESSAGE, context=PQC_CONTEXT)
-    w_ed.public_key().verify(wsig_ed, SAMPLE_MESSAGE)
-    w_pq.public_key().verify(wsig_pq, SAMPLE_MESSAGE, context=PQC_CONTEXT)
+    for _ in range(warmup):
+        w_ed = ed25519.Ed25519PrivateKey.generate()
+        w_pq = mldsa.MLDSA65PrivateKey.generate()
+        wsig_ed = w_ed.sign(SAMPLE_MESSAGE)
+        wsig_pq = w_pq.sign(SAMPLE_MESSAGE, context=PQC_CONTEXT)
+        w_ed.public_key().verify(wsig_ed, SAMPLE_MESSAGE)
+        w_pq.public_key().verify(wsig_pq, SAMPLE_MESSAGE, context=PQC_CONTEXT)
 
     for _ in range(iterations):
         t0 = time.perf_counter()
@@ -253,6 +268,7 @@ def _bench_hybrid_ed25519_mldsa65(iterations: int) -> dict:
         "family": "Dual Classical + Lattice",
         "quantum_resistant": True,
         "nist_category": "Hybrid Level 3",
+        "warmup_iterations": warmup,
         "keygen_iterations": iterations,
         "sign_verify_iterations": iterations,
         "keygen": _summarize(keygen_ms),
@@ -264,20 +280,22 @@ def _bench_hybrid_ed25519_mldsa65(iterations: int) -> dict:
     }
 
 
-def run_benchmarks(iterations: int = 100) -> dict:
+def run_benchmarks(iterations: int = 100, warmup: int = 5) -> dict:
     """Execute live comparative benchmarks and return measured timings + environment details.
 
-    SRS FR-18 defaults to 100 trials per operation and reports mean, median, and p95 latency.
+    Discards `warmup` unmeasured runs per algorithm before collecting `iterations` live timings
+    via `time.perf_counter()`. Reports mean, median, and p95 latency with zero hardcoded numbers.
     """
     iters = max(5, min(int(iterations), 200))
+    warmup_iters = max(1, min(int(warmup), 20))
     started = time.perf_counter()
 
     results = [
-        _bench_rsa_2048(iters),
-        _bench_ecdsa_p256(iters),
-        _bench_ed25519(iters),
-        _bench_mldsa65(iters),
-        _bench_hybrid_ed25519_mldsa65(iters),
+        _bench_rsa_2048(iters, warmup_iters),
+        _bench_ecdsa_p256(iters, warmup_iters),
+        _bench_ed25519(iters, warmup_iters),
+        _bench_mldsa65(iters, warmup_iters),
+        _bench_hybrid_ed25519_mldsa65(iters, warmup_iters),
     ]
 
     total_elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
@@ -285,6 +303,7 @@ def run_benchmarks(iterations: int = 100) -> dict:
     return {
         "measured_at": datetime.now(timezone.utc).isoformat(),
         "iterations": iters,
+        "warmup_iterations": warmup_iters,
         "total_elapsed_ms": total_elapsed_ms,
         "payload_bytes": len(SAMPLE_MESSAGE),
         "results": results,
