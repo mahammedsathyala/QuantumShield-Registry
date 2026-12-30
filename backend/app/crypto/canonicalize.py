@@ -9,8 +9,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+import unicodedata
 from decimal import Decimal, InvalidOperation
 from typing import Any
+
+GENESIS_VERSION_HASH = "0" * 64
+PAYLOAD_SCHEMA_V1 = "qsr-record-v1"
+PAYLOAD_SCHEMA_V2 = "qsr-record-v2"
+
+
+def normalize_nfc(value: str) -> str:
+    """Trim surrounding whitespace and normalize text to Unicode NFC (SRS FR-04)."""
+    return unicodedata.normalize("NFC", value.strip())
+
+
+def _canonicalize_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return unicodedata.normalize("NFC", value)
+    if isinstance(value, dict):
+        return {unicodedata.normalize("NFC", str(k)): _canonicalize_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_canonicalize_value(item) for item in value]
+    return value
 
 
 def normalize_area(value: str | int | float | Decimal) -> str:
@@ -39,11 +59,13 @@ def normalize_area(value: str | int | float | Decimal) -> str:
 def canonicalize_json(payload: dict[str, Any]) -> str:
     """Serialize a dictionary into canonical UTF-8 JSON (RFC 8785-inspired).
 
-    - Keys sorted lexicographically
+    - Unicode NFC normalized strings and keys
+    - Keys sorted lexicographically by Unicode code point
     - Compact separators (no extraneous spaces)
     - UTF-8 characters preserved (ensure_ascii=False)
     """
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    normalized = _canonicalize_value(payload)
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def sha256_hex(data: bytes | str) -> str:

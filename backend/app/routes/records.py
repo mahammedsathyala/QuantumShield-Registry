@@ -34,7 +34,7 @@ def create_record():
         signing_mode = str(payload.get("signing_mode") or "").strip() or None
         created = register_land_record(cleaned, is_demo_data=is_demo, signing_mode=signing_mode)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 409
+        return jsonify({"error_code": "DUPLICATE", "error": str(exc)}), 409
     return jsonify({"message": "Land record registered and signed with ML-DSA-65.", "record": created}), 201
 
 
@@ -154,7 +154,16 @@ def verify_record(registry_id: str):
     source = str(payload.get("source") or "API").upper()
     if source not in {"API", "QR"}:
         source = "API"
-    report, status_code = verify_land_record(registry_id, source=source)
+    raw_version = payload.get("version") or request.args.get("version")
+    version_no = None
+    if raw_version is not None and str(raw_version).strip() != "":
+        try:
+            version_no = int(raw_version)
+            if version_no < 1:
+                raise ValueError()
+        except ValueError:
+            return jsonify({"error_code": "VALIDATION_ERROR", "error": "version must be a positive integer."}), 400
+    report, status_code = verify_land_record(registry_id, source=source, version_no=version_no)
     return jsonify(report), status_code
 
 

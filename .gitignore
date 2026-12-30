@@ -20,6 +20,7 @@ backend/instance/
 *.pem
 mldsa65_keystore.json
 ed25519_keystore.json
+trusted_public_keys.json
 .dev_master_key
 
 # Node / Frontend

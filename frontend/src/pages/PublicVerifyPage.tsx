@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
@@ -10,16 +10,20 @@ import { formatDateTime } from "../utils/format";
 
 export const PublicVerifyPage: React.FC = () => {
   const { registryId = "" } = useParams();
+  const [searchParams] = useSearchParams();
+  const versionParam = searchParams.get("version");
+  const versionNo = versionParam && Number(versionParam) > 0 ? Number(versionParam) : undefined;
+
   const [report, setReport] = useState<VerificationReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const verifiedRef = useRef<string | null>(null);
 
-  const runVerify = useCallback(async (id: string) => {
+  const runVerify = useCallback(async (id: string, ver?: number) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.verifyRecord(id, "QR");
+      const res = await api.verifyRecord(id, "QR", ver);
       setReport(res);
     } catch (err) {
       setError(
@@ -38,11 +42,11 @@ export const PublicVerifyPage: React.FC = () => {
       setError("No Registry ID was supplied in the verification URL.");
       return;
     }
-    // Guard against React StrictMode double-invoking POST /verify and duplicating audit logs
-    if (verifiedRef.current === registryId) return;
-    verifiedRef.current = registryId;
-    runVerify(registryId);
-  }, [registryId, runVerify]);
+    const cacheKey = `${registryId}:${versionNo ?? "latest"}`;
+    if (verifiedRef.current === cacheKey) return;
+    verifiedRef.current = cacheKey;
+    runVerify(registryId, versionNo);
+  }, [registryId, versionNo, runVerify]);
 
   if (loading) {
     return (
@@ -77,7 +81,7 @@ export const PublicVerifyPage: React.FC = () => {
             message={error}
             onRetry={() => {
               verifiedRef.current = null;
-              runVerify(registryId);
+              runVerify(registryId, versionNo);
             }}
           />
         )}
@@ -110,6 +114,44 @@ export const PublicVerifyPage: React.FC = () => {
             </div>
 
             <div className="panel-body space-y-4 text-sm">
+              {report.is_superseded && (
+                <div className="rounded bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                  <strong>Superseded Version (VALID_SUPERSEDED):</strong> Version v{report.version}{" "}
+                  is authentic, but a newer version (v{report.latest_version}) exists.{" "}
+                  <Link
+                    to={`/verify/${report.registry_id}`}
+                    className="font-semibold underline text-blue-700"
+                  >
+                    View latest version
+                  </Link>
+                </div>
+              )}
+
+              {report.public_summary && (
+                <div className="rounded bg-slate-50 border border-slate-200 p-3.5 text-xs grid grid-cols-2 gap-2">
+                  <div>
+                    <span className="text-slate-500">Owner (Masked):</span>{" "}
+                    <strong className="font-mono">{report.public_summary.masked_owner_name}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Location:</span>{" "}
+                    <strong>
+                      {report.public_summary.village}, {report.public_summary.district}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Survey No:</span>{" "}
+                    <strong className="font-mono">{report.public_summary.survey_number}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Area:</span>{" "}
+                    <strong>
+                      {report.public_summary.land_area} {report.public_summary.land_unit}
+                    </strong>
+                  </div>
+                </div>
+              )}
+
               {report.failure_reason && (
                 <div className="rounded bg-red-50 border border-red-200 p-3 text-xs text-red-800">
                   {report.failure_reason}

@@ -99,6 +99,9 @@ export const RecordDetailPage: React.FC = () => {
             <Printer className="h-4 w-4" />
             Print Certificate
           </button>
+          <Link to={`/transfers?id=${record.registry_id}`} className="btn-secondary text-xs print:hidden">
+            Transfer Ownership
+          </Link>
           <Link to={`/verify?id=${record.registry_id}`} className="btn-primary text-xs print:hidden">
             <ShieldCheck className="h-4 w-4" />
             Run Live Verification
@@ -247,9 +250,24 @@ export const RecordDetailPage: React.FC = () => {
           <div className="divide-y divide-slate-100 text-xs">
             {versions.map((v) => (
               <div key={v.version} className="px-5 py-3 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">Version v{v.version}</span>
-                  <span className="text-slate-500">{formatDateTime(v.created_at)}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">
+                    Version v{v.version}{" "}
+                    {v.version === record.current_version ? (
+                      <span className="text-[10px] text-emerald-700 font-normal">(Current)</span>
+                    ) : (
+                      <span className="text-[10px] text-amber-700 font-normal">(Superseded)</span>
+                    )}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <Link
+                      to={`/verify/${record.registry_id}?version=${v.version}`}
+                      className="text-blue-600 hover:underline font-medium"
+                    >
+                      Verify v{v.version}
+                    </Link>
+                    <span className="text-slate-500">{formatDateTime(v.created_at)}</span>
+                  </div>
                 </div>
                 <p className="text-slate-600">{v.change_summary}</p>
                 <HashDisplay value={v.sha256_hash} />

@@ -12,6 +12,7 @@ import { RecordDetailPage } from "./pages/RecordDetailPage";
 import { RecordsPage } from "./pages/RecordsPage";
 import { RegistrationPage } from "./pages/RegistrationPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TransfersPage } from "./pages/TransfersPage";
 import { VerificationPage } from "./pages/VerificationPage";
 
 export const App: React.FC = () => {
@@ -27,6 +28,7 @@ export const App: React.FC = () => {
           <Route path="/register" element={<RegistrationPage />} />
           <Route path="/records" element={<RecordsPage />} />
           <Route path="/records/:registryId" element={<RecordDetailPage />} />
+          <Route path="/transfers" element={<TransfersPage />} />
           <Route path="/verify" element={<VerificationPage />} />
           <Route path="/qr-verify" element={<QrVerificationPage />} />
           <Route path="/audit" element={<AuditTrailPage />} />

@@ -55,6 +55,9 @@ class Config:
     # Optional RBAC enforcement (disabled by default in prototype so all endpoints remain easy to explore)
     AUTH_ENFORCED = os.environ.get("QS_AUTH_ENFORCED", "false").lower() == "true"
 
+    # SQLite immutability triggers on record_versions and audit_logs (SRS Section 6.7)
+    ENABLE_IMMUTABILITY_TRIGGERS = os.environ.get("QS_IMMUTABILITY_TRIGGERS", "true").lower() == "true"
+
     # Allowed CORS origins for local React/Vite frontend
     CORS_ORIGINS = [
         origin.strip()

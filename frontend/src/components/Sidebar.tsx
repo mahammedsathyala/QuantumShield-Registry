@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import {
   Activity,
+  ArrowRightLeft,
   BookOpen,
   Database,
   FilePlus2,
@@ -18,6 +19,7 @@ export const NAV_ITEMS = [
   { to: "/", label: "Overview Dashboard", icon: LayoutDashboard, end: true },
   { to: "/register", label: "Land Registration", icon: FilePlus2 },
   { to: "/records", label: "Registry Records", icon: Database },
+  { to: "/transfers", label: "Ownership Transfers", icon: ArrowRightLeft },
   { to: "/verify", label: "Record Verification", icon: ShieldCheck },
   { to: "/qr-verify", label: "QR Verification", icon: QrCode },
   { to: "/audit", label: "Audit Trail", icon: Activity },

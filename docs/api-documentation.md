@@ -26,6 +26,12 @@ All endpoints return JSON (except `GET /api/records/{registry_id}/qr`, which ret
 - `GET /api/records/{registry_id}/history` — Returns `versions` and `verifications`.
 - `GET /api/records/{registry_id}/qr` — Returns PNG QR image encoding only `{FRONTEND_BASE_URL}/verify/{registry_id}`. Supports `?origin=` (allowlisted via `CORS_ORIGINS`) and `?format=json`.
 
+### Ownership Transfers (Two-Step Workflow — SRS FR-13/14/15)
+- `GET /api/transfers` — Optional query params: `status` (`PENDING` | `APPROVED` | `REJECTED`), `registry_id`.
+- `POST /api/transfers` — Creates a `PENDING` ownership transfer request (`REGISTRAR` role when RBAC enforced). Blocks duplicate `transaction_id`, multiple pending requests on the same parcel, or tampered records.
+- `POST /api/transfers/{transaction_id}/decision` — Body: `{"decision": "APPROVED" | "REJECTED", "reason": "..."}` (`APPROVER` role when RBAC enforced; reason required on reject). Approval atomically creates a `previous_version_hash`-chained signed version.
+- `GET /api/transfers/history/{registry_id}` — Returns ordered ownership timeline with per-version chain-link status plus separate `pending_transfers` and `rejected_transfers`.
+
 ### Audit Trail & Checkpoints
 - `GET /api/audit` — Query parameters: `registry_id`, `event_type`, `include_integrity` (`true`/`false`), `page`, `per_page`. Returns events, live `chain_integrity` (validating all historical checkpoints and event counts), and `checkpoints`.
 - `GET /api/audit/verify` — Runs full hash-chain link, digest, and checkpoint verification.

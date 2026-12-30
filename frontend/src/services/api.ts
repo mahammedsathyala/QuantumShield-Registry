@@ -6,6 +6,7 @@ import type {
   DashboardSummary,
   LandRecord,
   OfflineProofReport,
+  OwnershipTransfer,
   Pagination,
   PublicKeyInfo,
   RecordVersion,
@@ -127,13 +128,17 @@ export const api = {
 
   verifyRecord: async (
     registryId: string,
-    source: "API" | "QR" = "API"
+    source: "API" | "QR" = "API",
+    version?: number
   ): Promise<VerificationReport> => {
     // /verify returns 404 JSON body for NOT_FOUND which is a valid verification report state
     const res = await fetch(`${API_BASE}/api/records/${encodeURIComponent(registryId)}/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ source }),
+      body: JSON.stringify({
+        source,
+        ...(version !== undefined ? { version } : {}),
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 200 || res.status === 404) {
@@ -141,6 +146,36 @@ export const api = {
     }
     throw new ApiError(data.error || "Verification request failed", res.status);
   },
+
+  listTransfers: (params?: { status?: string; registry_id?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set("status", params.status);
+    if (params?.registry_id) query.set("registry_id", params.registry_id);
+    const qs = query.toString();
+    return request<{ transfers: OwnershipTransfer[] }>(`/api/transfers${qs ? `?${qs}` : ""}`);
+  },
+
+  createTransferRequest: (payload: {
+    registry_id: string;
+    previous_owner_name: string;
+    new_owner_name: string;
+    transaction_id: string;
+    transfer_date: string;
+    approval_ref: string;
+  }) =>
+    request<{ message: string; transfer: OwnershipTransfer }>("/api/transfers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  decideTransfer: (
+    transactionId: string,
+    payload: { decision: "APPROVED" | "REJECTED"; reason?: string; signing_mode?: string }
+  ) =>
+    request<{ message: string; transfer: OwnershipTransfer; record?: LandRecord }>(
+      `/api/transfers/${encodeURIComponent(transactionId)}/decision`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
 
   simulateTamper: (
     registryId: string,

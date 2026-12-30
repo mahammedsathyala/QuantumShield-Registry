@@ -30,6 +30,12 @@
 - Optional Hybrid mode (`Ed25519 + ML-DSA-65`): both classical and post-quantum signatures must verify for a hybrid record to pass.
 - Optional HMAC-signed RBAC (`QS_AUTH_ENFORCED=true`) separating `REGISTRAR`, `AUDITOR`, and `CITIZEN` permissions.
 - Audit verification validates **all** historical checkpoints, requires explicit `public_key_id`, and checks anchored `event_count`.
+- External public-key fingerprint pinning (`trusted_public_keys.json` outside SQLite) detects direct database public-key swap attacks (`FR-07`).
+- SQLite `BEFORE UPDATE`/`BEFORE DELETE` immutability triggers protect `record_versions` and `audit_logs` against accidental mutation (`SRS 6.7`).
+- Strict input validation rejects unknown JSON fields and control characters, normalizes Unicode to NFC (`FR-03`/`FR-04`), and prevents duplicate parcel registration (`409 DUPLICATE`).
+- Public QR verification masks owner names and omits document references and internal metadata (`FR-11`/`NFR-18`).
+- Two-step ownership transfers enforce `PENDING` → `APPROVED`/`REJECTED` with separation of duties (`REGISTRAR` vs `APPROVER`) when `QS_AUTH_ENFORCED=true`.
+- Standardized SRS Table 2 `error_code` and `correlation_id` returned on all error responses (`FR-19`).
 - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`).
 - QR codes contain only the public verification URL (`/verify/{registry_id}`) — no private keys or owner personal data.
 

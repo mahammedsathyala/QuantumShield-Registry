@@ -35,12 +35,14 @@ export interface SignatureInfo {
 
 export interface LandRecord {
   registry_id: string;
+  state?: string;
   owner_full_name: string;
   guardian_name: string;
   district: string;
   mandal: string;
   village: string;
   survey_number: string;
+  subdivision_no?: string;
   plot_number: string;
   land_area: string;
   land_unit: string;
@@ -65,11 +67,50 @@ export interface LandRecord {
 export interface RecordVersion {
   version: number;
   registry_id: string;
+  owner_full_name?: string | null;
+  payload_schema?: string;
+  previous_version_hash?: string;
   sha256_hash: string;
+  transaction_id?: string | null;
+  created_by?: string;
   change_summary: string;
   signature_algorithm: string | null;
+  public_key_id?: string | null;
   signed_at: string | null;
   created_at: string | null;
+}
+
+export interface OwnershipTransfer {
+  transaction_id: string;
+  registry_id: string;
+  base_version_no: number;
+  previous_owner_name: string;
+  new_owner_name: string;
+  transfer_date: string;
+  approval_ref: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requested_by: string;
+  requested_at: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  resulting_version_no: number | null;
+}
+
+export interface PublicSummary {
+  registry_id: string;
+  masked_owner_name: string;
+  state: string;
+  district: string;
+  mandal: string;
+  village: string;
+  survey_number: string;
+  land_area: string;
+  land_unit: string;
+  land_classification: string;
+  current_version: number;
+  verified_version: number;
+  is_superseded: boolean;
 }
 
 export interface VerificationLog {
@@ -88,12 +129,17 @@ export interface VerificationLog {
 export interface VerificationReport {
   registry_id: string;
   final_status: "VALID" | "FAILED" | "NOT_FOUND";
+  status_detail?: string;
+  is_superseded?: boolean;
+  latest_version?: number;
   record_status?: VerificationState;
   version?: number;
   original_hash: string | null;
   calculated_hash: string | null;
   hash_match: boolean;
   hash_comparison_result: string;
+  chain_intact?: boolean;
+  key_pin_verified?: boolean;
   signature_valid: boolean;
   signature_verification_result: string;
   algorithm: string;
@@ -108,7 +154,8 @@ export interface VerificationReport {
   source: string;
   failure_reason: string | null;
   verified_at: string;
-  record?: LandRecord;
+  public_summary?: PublicSummary;
+  record?: LandRecord | null;
   legal_disclaimer?: string;
 }
 
@@ -199,9 +246,9 @@ export interface BenchmarkEntry {
   nist_category: string;
   keygen_iterations: number;
   sign_verify_iterations: number;
-  keygen: { mean_ms: number; median_ms: number; min_ms: number; max_ms: number };
-  sign: { mean_ms: number; median_ms: number; min_ms: number; max_ms: number };
-  verify: { mean_ms: number; median_ms: number; min_ms: number; max_ms: number };
+  keygen: { mean_ms: number; median_ms: number; p95_ms?: number; min_ms: number; max_ms: number };
+  sign: { mean_ms: number; median_ms: number; p95_ms?: number; min_ms: number; max_ms: number };
+  verify: { mean_ms: number; median_ms: number; p95_ms?: number; min_ms: number; max_ms: number };
   public_key_bytes: number;
   private_key_bytes: number;
   signature_bytes: number;

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -21,26 +22,66 @@ from app.routes import (
     dashboard_bp,
     records_bp,
     system_bp,
+    transfers_bp,
 )
 from app.services.registry_service import ensure_active_public_key
 from app.utils.validators import ValidationError
 
 
 def _ensure_sqlite_columns() -> None:
-    """Safely add newly introduced nullable columns on existing prototype SQLite DBs."""
+    """Safely add newly introduced nullable/defaulted columns on existing prototype SQLite DBs."""
     if not str(db.engine.url).startswith("sqlite"):
         return
-    with db.engine.begin() as conn:
-        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(digital_signatures)")).fetchall()}
-        migrations = {
+    table_migrations = {
+        "digital_signatures": {
             "signing_mode": "ALTER TABLE digital_signatures ADD COLUMN signing_mode VARCHAR(20) DEFAULT 'ML-DSA-65'",
             "classical_algorithm": "ALTER TABLE digital_signatures ADD COLUMN classical_algorithm VARCHAR(32)",
             "classical_public_key_b64": "ALTER TABLE digital_signatures ADD COLUMN classical_public_key_b64 TEXT",
             "classical_signature_b64": "ALTER TABLE digital_signatures ADD COLUMN classical_signature_b64 TEXT",
-        }
-        for col_name, ddl in migrations.items():
-            if col_name not in cols:
-                conn.execute(text(ddl))
+        },
+        "land_records": {
+            "state": "ALTER TABLE land_records ADD COLUMN state VARCHAR(80) DEFAULT 'Telangana'",
+            "subdivision_no": "ALTER TABLE land_records ADD COLUMN subdivision_no VARCHAR(40) DEFAULT ''",
+        },
+        "record_versions": {
+            "payload_schema": "ALTER TABLE record_versions ADD COLUMN payload_schema VARCHAR(32) DEFAULT 'qsr-record-v1'",
+            "previous_version_hash": "ALTER TABLE record_versions ADD COLUMN previous_version_hash VARCHAR(64) DEFAULT '" + ("0" * 64) + "'",
+            "transaction_id": "ALTER TABLE record_versions ADD COLUMN transaction_id VARCHAR(80)",
+            "created_by": "ALTER TABLE record_versions ADD COLUMN created_by VARCHAR(80) DEFAULT 'system'",
+        },
+        "audit_logs": {
+            "actor": "ALTER TABLE audit_logs ADD COLUMN actor VARCHAR(80) DEFAULT 'system'",
+        },
+    }
+    with db.engine.begin() as conn:
+        for table_name, migrations in table_migrations.items():
+            cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()}
+            if not cols:
+                continue
+            for col_name, ddl in migrations.items():
+                if col_name not in cols:
+                    conn.execute(text(ddl))
+
+
+def _ensure_sqlite_immutability_triggers(enabled: bool) -> None:
+    """Install SQLite append-only triggers blocking UPDATE/DELETE on versions and audit logs (SRS 6.7)."""
+    if not str(db.engine.url).startswith("sqlite"):
+        return
+    trigger_ddls = [
+        "CREATE TRIGGER IF NOT EXISTS trg_record_versions_no_update BEFORE UPDATE ON record_versions BEGIN SELECT RAISE(ABORT, 'record_versions is immutable'); END;",
+        "CREATE TRIGGER IF NOT EXISTS trg_record_versions_no_delete BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'record_versions is immutable'); END;",
+        "CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;",
+        "CREATE TRIGGER IF NOT EXISTS trg_audit_logs_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END;",
+    ]
+    drop_ddls = [
+        "DROP TRIGGER IF EXISTS trg_record_versions_no_update;",
+        "DROP TRIGGER IF EXISTS trg_record_versions_no_delete;",
+        "DROP TRIGGER IF EXISTS trg_audit_logs_no_update;",
+        "DROP TRIGGER IF EXISTS trg_audit_logs_no_delete;",
+    ]
+    with db.engine.begin() as conn:
+        for ddl in (trigger_ddls if enabled else drop_ddls):
+            conn.execute(text(ddl))
 
 
 def create_app(config_class: type[Config] = Config) -> Flask:
@@ -76,6 +117,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app.register_blueprint(system_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(records_bp)
+    app.register_blueprint(transfers_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(crypto_bp)
     app.register_blueprint(benchmarks_bp)
@@ -185,19 +227,39 @@ npm run dev</pre>
 </html>"""
         return html, 200, {"Content-Type": "text/html; charset=utf-8"}
 
-    # Centralized error handlers
+    # Centralized error handlers with SRS Table 2 error_code + correlation_id (FR-19)
+    def _error_response(error_code: str, message: str, status: int, extra: dict | None = None):
+        corr_id = f"ERR-{uuid.uuid4().hex[:10].upper()}"
+        body = {"error_code": error_code, "error": message, "correlation_id": corr_id}
+        if extra:
+            body.update(extra)
+        return jsonify(body), status
+
     @app.errorhandler(ValidationError)
     def handle_validation_error(exc: ValidationError):
-        return jsonify({"error": str(exc), "field_errors": exc.field_errors}), 400
+        return _error_response("VALIDATION_ERROR", str(exc), 400, {"field_errors": exc.field_errors})
 
     @app.errorhandler(HTTPException)
     def handle_http_exception(exc: HTTPException):
-        return jsonify({"error": exc.description or exc.name, "code": exc.code}), exc.code
+        code_map = {
+            400: "VALIDATION_ERROR",
+            401: "AUTH_REQUIRED",
+            403: "FORBIDDEN",
+            404: "NOT_FOUND",
+            409: "STATE_CONFLICT",
+            503: "CRYPTO_UNAVAILABLE",
+        }
+        return _error_response(
+            code_map.get(exc.code or 500, "INTERNAL_ERROR"),
+            exc.description or exc.name,
+            exc.code or 500,
+            {"code": exc.code},
+        )
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(exc: Exception):
         app.logger.exception("Unhandled server exception: %s", exc)
-        return jsonify({"error": "An unexpected internal server error occurred."}), 500
+        return _error_response("INTERNAL_ERROR", "An unexpected internal server error occurred.", 500)
 
     # Security headers on every API response
     @app.after_request
@@ -210,6 +272,7 @@ npm run dev</pre>
     with app.app_context():
         db.create_all()
         _ensure_sqlite_columns()
+        _ensure_sqlite_immutability_triggers(bool(app.config.get("ENABLE_IMMUTABILITY_TRIGGERS", True)))
         ensure_active_public_key()
 
     return app

@@ -26,10 +26,19 @@ SAMPLE_MESSAGE = (
 PQC_CONTEXT = b"QuantumShield-Registry-v1"
 
 
+def _percentile(samples: list[float], pct: float) -> float:
+    if not samples:
+        return 0.0
+    ordered = sorted(samples)
+    idx = min(len(ordered) - 1, max(0, int(round((pct / 100.0) * (len(ordered) - 1)))))
+    return ordered[idx]
+
+
 def _summarize(samples_ms: list[float]) -> dict:
     return {
         "mean_ms": round(statistics.mean(samples_ms), 4),
         "median_ms": round(statistics.median(samples_ms), 4),
+        "p95_ms": round(_percentile(samples_ms, 95), 4),
         "min_ms": round(min(samples_ms), 4),
         "max_ms": round(max(samples_ms), 4),
     }
@@ -255,9 +264,12 @@ def _bench_hybrid_ed25519_mldsa65(iterations: int) -> dict:
     }
 
 
-def run_benchmarks(iterations: int = 20) -> dict:
-    """Execute live comparative benchmarks and return measured timings + environment details."""
-    iters = max(5, min(int(iterations), 100))
+def run_benchmarks(iterations: int = 100) -> dict:
+    """Execute live comparative benchmarks and return measured timings + environment details.
+
+    SRS FR-18 defaults to 100 trials per operation and reports mean, median, and p95 latency.
+    """
+    iters = max(5, min(int(iterations), 200))
     started = time.perf_counter()
 
     results = [

@@ -15,7 +15,7 @@ import { api } from "../services/api";
 import type { BenchmarkResponse } from "../types/registry";
 
 export const BenchmarkPage: React.FC = () => {
-  const [iterations, setIterations] = useState(20);
+  const [iterations, setIterations] = useState(100);
   const [data, setData] = useState<BenchmarkResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export const BenchmarkPage: React.FC = () => {
   };
 
   useEffect(() => {
-    run(20);
+    run(100);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -68,9 +68,10 @@ export const BenchmarkPage: React.FC = () => {
             value={iterations}
             onChange={(e) => setIterations(Number(e.target.value))}
           >
-            <option value={10}>10 runs</option>
             <option value={20}>20 runs</option>
             <option value={50}>50 runs</option>
+            <option value={100}>100 runs (SRS)</option>
+            <option value={150}>150 runs</option>
           </select>
           <button type="button" onClick={() => run(iterations)} disabled={loading} className="btn-primary text-xs">
             <Play className="h-3.5 w-3.5" />
@@ -157,7 +158,9 @@ export const BenchmarkPage: React.FC = () => {
                       <th className="px-4 py-3 text-left font-semibold">Quantum-Safe</th>
                       <th className="px-4 py-3 text-right font-semibold">Keygen (ms)</th>
                       <th className="px-4 py-3 text-right font-semibold">Sign (ms)</th>
+                      <th className="px-4 py-3 text-right font-semibold">Sign p95</th>
                       <th className="px-4 py-3 text-right font-semibold">Verify (ms)</th>
+                      <th className="px-4 py-3 text-right font-semibold">Verify p95</th>
                       <th className="px-4 py-3 text-right font-semibold">Pub Key (B)</th>
                       <th className="px-4 py-3 text-right font-semibold">Sig Size (B)</th>
                     </tr>
@@ -187,7 +190,9 @@ export const BenchmarkPage: React.FC = () => {
                         </td>
                         <td className="px-4 py-3 text-right font-mono">{r.keygen.mean_ms.toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.sign.mean_ms.toFixed(4)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-600">{(r.sign.p95_ms ?? r.sign.max_ms).toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.verify.mean_ms.toFixed(4)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-600">{(r.verify.p95_ms ?? r.verify.max_ms).toFixed(4)}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.public_key_bytes}</td>
                         <td className="px-4 py-3 text-right font-mono">{r.signature_bytes}</td>
                       </tr>

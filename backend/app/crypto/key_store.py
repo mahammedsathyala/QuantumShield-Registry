@@ -67,11 +67,35 @@ class LocalMLDSAKeyStore:
     def __init__(self, keystore_path: Path, passphrase: str | None = None):
         self.keystore_path = Path(keystore_path)
         self.keys_dir = self.keystore_path.parent
+        self.pins_path = self.keys_dir / "trusted_public_keys.json"
         self.env_passphrase = passphrase
         self._cached_seed: bytes | None = None
         self._cached_key_id: str | None = None
         self._cached_public_info: MLDSAKeyPairInfo | None = None
         self._passphrase_source: str | None = None
+
+    def _pin_public_key(self, key_id: str, fingerprint_sha256: str) -> None:
+        """Pin public-key SHA-256 fingerprint outside SQLite (SRS FR-07 step 2)."""
+        self.keys_dir.mkdir(parents=True, exist_ok=True)
+        pins: dict[str, str] = {}
+        if self.pins_path.exists():
+            try:
+                pins = json.loads(self.pins_path.read_text(encoding="utf-8"))
+            except Exception:
+                pins = {}
+        if key_id not in pins:
+            pins[key_id] = fingerprint_sha256
+            self.pins_path.write_text(json.dumps(pins, indent=2, sort_keys=True), encoding="utf-8")
+
+    def get_pinned_fingerprint(self, key_id: str) -> str | None:
+        """Return externally pinned SHA-256 fingerprint for a key_id, or None if unknown."""
+        if not self.pins_path.exists():
+            return None
+        try:
+            pins = json.loads(self.pins_path.read_text(encoding="utf-8"))
+            return pins.get(key_id)
+        except Exception:
+            return None
 
     def ensure_initialized(self) -> tuple[str, MLDSAKeyPairInfo]:
         """Load existing encrypted ML-DSA-65 keypair or generate and persist a new one."""
@@ -97,6 +121,7 @@ class LocalMLDSAKeyStore:
             self._cached_seed = seed
             self._cached_key_id = key_id
             self._cached_public_info = pub_info
+            self._pin_public_key(key_id, pub_info.fingerprint_sha256)
             return key_id, pub_info
 
         # Generate fresh ML-DSA-65 keypair and encrypt seed at rest
@@ -134,6 +159,7 @@ class LocalMLDSAKeyStore:
         self._cached_seed = seed
         self._cached_key_id = key_id
         self._cached_public_info = pub_info
+        self._pin_public_key(key_id, pub_info.fingerprint_sha256)
         return key_id, pub_info
 
     def get_public_metadata(self) -> dict:
@@ -217,4 +243,5 @@ class LocalMLDSAKeyStore:
         self._cached_seed = seed
         self._cached_key_id = key_id
         self._cached_public_info = pub_info
+        self._pin_public_key(key_id, pub_info.fingerprint_sha256)
         return old_key_id, key_id, pub_info

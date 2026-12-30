@@ -49,6 +49,7 @@ def log_audit_event(
     event_type: str,
     event_details: dict,
     registry_id: str | None = None,
+    actor: str = "system",
     commit: bool = False,
 ) -> AuditLog:
     """Append a new hash-linked entry to the audit trail."""
@@ -58,7 +59,9 @@ def log_audit_event(
     now = datetime.now(timezone.utc)
     timestamp_iso = now.isoformat()
     event_id = f"AUD-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:10].upper()}"
-    details_canonical = canonicalize_json(event_details)
+    enriched_details = dict(event_details)
+    enriched_details.setdefault("actor", actor)
+    details_canonical = canonicalize_json(enriched_details)
 
     current_hash = _compute_event_hash(
         event_id=event_id,
@@ -72,6 +75,7 @@ def log_audit_event(
     entry = AuditLog(
         event_id=event_id,
         registry_id=registry_id,
+        actor=actor,
         event_type=event_type,
         timestamp=now,
         timestamp_iso=timestamp_iso,

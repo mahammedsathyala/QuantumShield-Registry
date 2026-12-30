@@ -17,12 +17,14 @@ const CLASSIFICATIONS = [
 ];
 
 const INITIAL_FORM = {
+  state: "Telangana",
   owner_full_name: "",
   guardian_name: "",
   district: "",
   mandal: "",
   village: "",
   survey_number: "",
+  subdivision_no: "",
   plot_number: "",
   land_area: "",
   land_unit: "Sq. Yards",
@@ -54,12 +56,14 @@ export const RegistrationPage: React.FC = () => {
   const fillSyntheticExample = () => {
     const suffix = Math.floor(1000 + Math.random() * 9000);
     setForm({
+      state: "Telangana",
       owner_full_name: "Rohan Verma (Synthetic Demo)",
       guardian_name: "Suresh Verma",
       district: "Hyderabad",
       mandal: "Serilingampally",
       village: "Kondapur",
       survey_number: `118/${suffix % 9 + 1}`,
+      subdivision_no: `SUB-${suffix % 50}`,
       plot_number: `P-${suffix % 99 + 1}`,
       land_area: "267.5",
       land_unit: "Sq. Yards",
@@ -222,7 +226,18 @@ export const RegistrationPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="form-label">State *</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="e.g., Telangana"
+                value={form.state}
+                onChange={(e) => handleChange("state", e.target.value)}
+              />
+              {fieldError("state")}
+            </div>
             <div>
               <label className="form-label">District *</label>
               <input

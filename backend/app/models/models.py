@@ -57,12 +57,14 @@ class LandRecord(db.Model):
     registry_id = db.Column(db.String(40), unique=True, nullable=False, index=True)
 
     # Core ownership and parcel attributes (included in canonical hash payload)
+    state = db.Column(db.String(80), nullable=False, default="Telangana")
     owner_full_name = db.Column(db.String(160), nullable=False, index=True)
     guardian_name = db.Column(db.String(160), nullable=False)
     district = db.Column(db.String(100), nullable=False, index=True)
     mandal = db.Column(db.String(100), nullable=False)
     village = db.Column(db.String(100), nullable=False)
     survey_number = db.Column(db.String(64), nullable=False, index=True)
+    subdivision_no = db.Column(db.String(40), nullable=False, default="")
     plot_number = db.Column(db.String(64), nullable=False)
     land_area = db.Column(db.String(32), nullable=False)  # Exact decimal string for canonical stability
     land_unit = db.Column(db.String(32), nullable=False)
@@ -93,18 +95,23 @@ class LandRecord(db.Model):
     verifications = db.relationship(
         "VerificationLog", back_populates="record", cascade="all, delete-orphan", lazy="dynamic"
     )
+    transfers = db.relationship(
+        "OwnershipTransfer", back_populates="record", cascade="all, delete-orphan", lazy="dynamic"
+    )
 
     def canonical_fields(self) -> dict:
         """Return exact dictionary used for canonicalization and SHA-256 hashing."""
         return {
             "registry_id": self.registry_id,
             "version": self.current_version,
+            "state": self.state or "Telangana",
             "owner_full_name": self.owner_full_name,
             "guardian_name": self.guardian_name,
             "district": self.district,
             "mandal": self.mandal,
             "village": self.village,
             "survey_number": self.survey_number,
+            "subdivision_no": self.subdivision_no or "",
             "plot_number": self.plot_number,
             "land_area": self.land_area,
             "land_unit": self.land_unit,
@@ -122,12 +129,14 @@ class LandRecord(db.Model):
         )
         data = {
             "registry_id": self.registry_id,
+            "state": self.state or "Telangana",
             "owner_full_name": self.owner_full_name,
             "guardian_name": self.guardian_name,
             "district": self.district,
             "mandal": self.mandal,
             "village": self.village,
             "survey_number": self.survey_number,
+            "subdivision_no": self.subdivision_no or "",
             "plot_number": self.plot_number,
             "land_area": self.land_area,
             "land_unit": self.land_unit,
@@ -211,9 +220,13 @@ class RecordVersion(db.Model):
     record_id = db.Column(db.Integer, db.ForeignKey("land_records.id", ondelete="CASCADE"), nullable=False, index=True)
     registry_id = db.Column(db.String(40), nullable=False, index=True)
     version = db.Column(db.Integer, nullable=False)
+    payload_schema = db.Column(db.String(32), nullable=True, default="qsr-record-v1")
+    previous_version_hash = db.Column(db.String(64), nullable=True, default="0" * 64)
     canonical_payload = db.Column(db.Text, nullable=False)
     sha256_hash = db.Column(db.String(64), nullable=False)
     signature_id = db.Column(db.Integer, db.ForeignKey("digital_signatures.id"), nullable=True)
+    transaction_id = db.Column(db.String(80), nullable=True, index=True)
+    created_by = db.Column(db.String(80), nullable=True, default="system")
     change_summary = db.Column(db.String(255), nullable=False, default="Initial registration")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -223,14 +236,71 @@ class RecordVersion(db.Model):
     __table_args__ = (db.UniqueConstraint("record_id", "version", name="uq_record_version"),)
 
     def to_dict(self) -> dict:
+        import json
+
+        owner_name = None
+        try:
+            parsed = json.loads(self.canonical_payload)
+            owner_name = parsed.get("owner_full_name")
+        except Exception:
+            pass
         return {
             "version": self.version,
             "registry_id": self.registry_id,
+            "owner_full_name": owner_name,
+            "payload_schema": self.payload_schema or "qsr-record-v1",
+            "previous_version_hash": self.previous_version_hash or ("0" * 64),
             "sha256_hash": self.sha256_hash,
+            "transaction_id": self.transaction_id,
+            "created_by": self.created_by or "system",
             "change_summary": self.change_summary,
             "signature_algorithm": self.signature.algorithm if self.signature else None,
+            "public_key_id": self.signature.public_key.key_id if self.signature and self.signature.public_key else None,
             "signed_at": self.signature.signed_at.isoformat() if self.signature and self.signature.signed_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class OwnershipTransfer(db.Model):
+    """Two-step ownership transfer workflow: PENDING -> APPROVED | REJECTED (SRS FR-13/FR-14)."""
+
+    __tablename__ = "ownership_transfers"
+
+    id = db.Column(db.Integer, primary_key=True)
+    transaction_id = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    record_id = db.Column(db.Integer, db.ForeignKey("land_records.id", ondelete="CASCADE"), nullable=False, index=True)
+    registry_id = db.Column(db.String(40), nullable=False, index=True)
+    base_version_no = db.Column(db.Integer, nullable=False)
+    previous_owner_name = db.Column(db.String(160), nullable=False)
+    new_owner_name = db.Column(db.String(160), nullable=False)
+    transfer_date = db.Column(db.String(10), nullable=False)
+    approval_ref = db.Column(db.String(80), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="PENDING", index=True)  # PENDING | APPROVED | REJECTED
+    requested_by = db.Column(db.String(80), nullable=False, default="REGISTRAR")
+    requested_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    decided_by = db.Column(db.String(80), nullable=True)
+    decided_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    decision_reason = db.Column(db.String(400), nullable=True)
+    resulting_version_no = db.Column(db.Integer, nullable=True)
+
+    record = db.relationship("LandRecord", back_populates="transfers")
+
+    def to_dict(self) -> dict:
+        return {
+            "transaction_id": self.transaction_id,
+            "registry_id": self.registry_id,
+            "base_version_no": self.base_version_no,
+            "previous_owner_name": self.previous_owner_name,
+            "new_owner_name": self.new_owner_name,
+            "transfer_date": self.transfer_date,
+            "approval_ref": self.approval_ref,
+            "status": self.status,
+            "requested_by": self.requested_by,
+            "requested_at": self.requested_at.isoformat() if self.requested_at else None,
+            "decided_by": self.decided_by,
+            "decided_at": self.decided_at.isoformat() if self.decided_at else None,
+            "decision_reason": self.decision_reason,
+            "resulting_version_no": self.resulting_version_no,
         }
 
 
@@ -276,6 +346,7 @@ class AuditLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     event_id = db.Column(db.String(48), unique=True, nullable=False, index=True)
     registry_id = db.Column(db.String(40), nullable=True, index=True)
+    actor = db.Column(db.String(80), nullable=True, default="system")
     event_type = db.Column(db.String(48), nullable=False, index=True)
     timestamp = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow, index=True)
     timestamp_iso = db.Column(db.String(40), nullable=False)
@@ -294,6 +365,7 @@ class AuditLog(db.Model):
             "id": self.id,
             "event_id": self.event_id,
             "registry_id": self.registry_id,
+            "actor": self.actor or "system",
             "event_type": self.event_type,
             "timestamp": self.timestamp_iso,
             "previous_event_hash": self.previous_event_hash,

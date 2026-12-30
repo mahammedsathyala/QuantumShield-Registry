@@ -30,6 +30,8 @@ def test_audit_chain_detects_modified_event(client, app, sample_record_payload):
     client.post("/api/records", json=sample_record_payload)
 
     with app.app_context():
+        # Per SRS 6.7: drop append-only trigger on disposable test DB copy to simulate file tampering
+        db.session.execute(db.text("DROP TRIGGER IF EXISTS trg_audit_logs_no_update"))
         first = AuditLog.query.order_by(AuditLog.id.asc()).first()
         details = json.loads(first.event_details)
         details["district"] = "TamperedDistrict"
@@ -65,6 +67,7 @@ def test_signed_checkpoint_creation_and_external_verification(client, app, sampl
 
     # Modify the anchored DB row's hash directly and verify external checkpoint catches DB rewrite
     with app.app_context():
+        db.session.execute(db.text("DROP TRIGGER IF EXISTS trg_audit_logs_no_update"))
         anchor = AuditLog.query.filter_by(event_id=cp["chain_head_event_id"]).first()
         anchor.current_event_hash = "b" * 64
         db.session.commit()

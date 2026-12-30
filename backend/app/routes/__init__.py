@@ -4,6 +4,7 @@ from app.routes.crypto import crypto_bp
 from app.routes.dashboard import dashboard_bp
 from app.routes.records import records_bp
 from app.routes.system import system_bp
+from app.routes.transfers import transfers_bp
 
 __all__ = [
     "audit_bp",
@@ -12,4 +13,5 @@ __all__ = [
     "dashboard_bp",
     "records_bp",
     "system_bp",
+    "transfers_bp",
 ]

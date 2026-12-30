@@ -23,12 +23,21 @@ from functools import wraps
 
 from flask import current_app, g, jsonify, request
 
-VALID_ROLES = {"REGISTRAR", "AUDITOR", "CITIZEN"}
+VALID_ROLES = {"REGISTRAR", "APPROVER", "AUDITOR", "CITIZEN"}
 ROLE_DESCRIPTIONS = {
-    "REGISTRAR": "Can register new parcels, create signed amendments, and manage signing keys.",
+    "REGISTRAR": "Can register new parcels, initiate ownership transfers, and manage signing keys.",
+    "APPROVER": "Can review, approve, or reject pending ownership transfer requests (separation of duties).",
     "AUDITOR": "Can inspect tamper-evident audit logs, create checkpoints, and simulate rewrites.",
     "CITIZEN": "Public read-only access for record lookup, QR verification, and offline proof checks.",
 }
+
+
+def get_actor_label(default: str = "system") -> str:
+    """Return authenticated actor label or configured default label for audit logging (SRS NFR-26)."""
+    actor = get_current_actor()
+    if actor:
+        return f"{actor['role']}:{actor['actor']}"
+    return default
 
 
 def issue_role_token(role: str, actor_name: str, ttl_seconds: int = 8 * 3600) -> str:

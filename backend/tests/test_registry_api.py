@@ -50,7 +50,11 @@ def test_register_and_verify_valid_record(client, sample_record_payload):
 def test_unique_registry_ids_across_multiple_records(client, sample_record_payload):
     ids = set()
     for i in range(10):
-        payload = dict(sample_record_payload, document_reference_number=f"DOC-UNIQ-{i}")
+        payload = dict(
+            sample_record_payload,
+            survey_number=f"104/{i}",
+            document_reference_number=f"DOC-UNIQ-{i}",
+        )
         resp = client.post("/api/records", json=payload)
         assert resp.status_code == 201
         ids.add(resp.get_json()["record"]["registry_id"])
@@ -109,9 +113,9 @@ def test_qr_endpoint_metadata_and_png(client, sample_record_payload):
 
 
 def test_search_filter_sort_and_pagination(client, sample_record_payload):
-    client.post("/api/records", json=dict(sample_record_payload, owner_full_name="Alice Rao", district="Hyderabad"))
-    client.post("/api/records", json=dict(sample_record_payload, owner_full_name="Bob Nair", district="Warangal"))
-    client.post("/api/records", json=dict(sample_record_payload, owner_full_name="Carol Das", district="Hyderabad"))
+    client.post("/api/records", json=dict(sample_record_payload, owner_full_name="Alice Rao", district="Hyderabad", survey_number="201/A"))
+    client.post("/api/records", json=dict(sample_record_payload, owner_full_name="Bob Nair", district="Warangal", survey_number="202/B"))
+    client.post("/api/records", json=dict(sample_record_payload, owner_full_name="Carol Das", district="Hyderabad", survey_number="203/C"))
 
     by_district = client.get("/api/records?district=Hyderabad")
     assert by_district.status_code == 200

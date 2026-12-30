@@ -79,10 +79,10 @@ def test_key_rotation_and_revocation_lifecycle(client, sample_record_payload):
     key2_id = rot.get_json()["active_key"]["key_id"]
     assert key2_id != key1_id
 
-    # Register record under new active key K2
+    # Register record under new active key K2 (distinct parcel survey_number)
     r2 = client.post(
         "/api/records",
-        json=dict(sample_record_payload, document_reference_number="DOC-AFTER-ROT"),
+        json=dict(sample_record_payload, survey_number="104/B", document_reference_number="DOC-AFTER-ROT"),
     ).get_json()["record"]
     assert r2["key_id"] == key2_id
 
@@ -155,6 +155,7 @@ def test_portable_proof_bundle_verifies_offline_without_db(client, app, sample_r
 
     # Delete record completely from SQLite to prove verification is truly stateless
     with app.app_context():
+        db.session.execute(db.text("DROP TRIGGER IF EXISTS trg_record_versions_no_delete"))
         rec = LandRecord.query.filter_by(registry_id=reg_id).first()
         db.session.delete(rec)
         db.session.commit()
