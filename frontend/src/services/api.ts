@@ -147,6 +147,22 @@ export const api = {
     throw new ApiError(data.error || "Verification request failed", res.status);
   },
 
+  verifyQrUpload: async (
+    file: File
+  ): Promise<VerificationReport & { decoded_qr_text?: string }> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${API_BASE}/api/records/verify-qr-upload`, {
+      method: "POST",
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 200 || res.status === 404) {
+      return data as VerificationReport & { decoded_qr_text?: string };
+    }
+    throw new ApiError(data.error || "QR image verification failed", res.status);
+  },
+
   listTransfers: (params?: { status?: string; registry_id?: string }) => {
     const query = new URLSearchParams();
     if (params?.status) query.set("status", params.status);

@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CheckCircle2, FileJson, Search, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
+import { CheckCircle2, FileJson, QrCode, Search, ShieldAlert, ShieldCheck, Upload, XCircle } from "lucide-react";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { VerifiedLandDetailsCard } from "../components/VerifiedLandDetailsCard";
 import { api } from "../services/api";
 import type {
   LandRecord,
@@ -27,6 +28,9 @@ export const VerificationPage: React.FC = () => {
   const initialId = searchParams.get("id") || "";
 
   const [registryId, setRegistryId] = useState(initialId);
+  const [verifyTab, setVerifyTab] = useState<"code" | "qr">("code");
+  const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+  const [qrDecodedText, setQrDecodedText] = useState<string | null>(null);
   const [recentRecords, setRecentRecords] = useState<LandRecord[]>([]);
   const [verifying, setVerifying] = useState(false);
   const [report, setReport] = useState<VerificationReport | null>(null);
@@ -59,11 +63,33 @@ export const VerificationPage: React.FC = () => {
     setError(null);
     setReport(null);
     setSimReport(null);
+    setQrDecodedText(null);
     try {
       const res = await api.verifyRecord(trimmed, "API");
       setReport(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Verification request failed.");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleQrImageUpload = async (file: File | undefined) => {
+    if (!file) return;
+    if (qrPreviewUrl) URL.revokeObjectURL(qrPreviewUrl);
+    setQrPreviewUrl(URL.createObjectURL(file));
+    setQrDecodedText(null);
+    setError(null);
+    setReport(null);
+    setSimReport(null);
+    setVerifying(true);
+    try {
+      const res = await api.verifyQrUpload(file);
+      setQrDecodedText(res.decoded_qr_text || null);
+      if (res.registry_id) setRegistryId(res.registry_id);
+      setReport(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not decode uploaded QR code image.");
     } finally {
       setVerifying(false);
     }
@@ -107,49 +133,157 @@ export const VerificationPage: React.FC = () => {
         badge="Offline Proof Ready"
       />
 
-      {/* Lookup Card */}
-      <div className="panel p-5 space-y-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            runVerify(registryId);
-          }}
-          className="flex flex-col sm:flex-row gap-3"
+      {/* Verification Mode Tabs: Enter Unique Code vs Upload QR Code */}
+      <div className="panel overflow-hidden">
+        <div
+          role="tablist"
+          aria-label="Verification method"
+          className="grid grid-cols-2 border-b border-slate-200 bg-slate-50"
         >
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              className="form-input pl-9 font-mono"
-              placeholder="Enter Registry ID (e.g., QS-2026-A1B2C3D4)"
-              value={registryId}
-              onChange={(e) => setRegistryId(e.target.value)}
-            />
-          </div>
-          <button type="submit" disabled={verifying || !registryId.trim()} className="btn-primary">
-            <ShieldCheck className="h-4 w-4" />
-            {verifying ? "Verifying..." : "Verify Record"}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={verifyTab === "code"}
+            onClick={() => {
+              setVerifyTab("code");
+              setError(null);
+            }}
+            className={`flex items-center justify-center gap-2 py-3.5 px-4 text-sm font-semibold border-b-2 transition-colors ${
+              verifyTab === "code"
+                ? "border-blue-600 bg-white text-blue-700"
+                : "border-transparent text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Search className="h-4 w-4" />
+            Enter Unique Code
           </button>
-        </form>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={verifyTab === "qr"}
+            onClick={() => {
+              setVerifyTab("qr");
+              setError(null);
+            }}
+            className={`flex items-center justify-center gap-2 py-3.5 px-4 text-sm font-semibold border-b-2 transition-colors ${
+              verifyTab === "qr"
+                ? "border-blue-600 bg-white text-blue-700"
+                : "border-transparent text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <QrCode className="h-4 w-4" />
+            Upload QR Code
+          </button>
+        </div>
 
-        {recentRecords.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-500 font-medium">Quick select:</span>
-            {recentRecords.slice(0, 6).map((r) => (
-              <button
-                key={r.registry_id}
-                type="button"
-                onClick={() => {
-                  setRegistryId(r.registry_id);
-                  runVerify(r.registry_id);
+        <div className="p-5 space-y-4">
+          {verifyTab === "code" ? (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runVerify(registryId);
                 }}
-                className="font-mono rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700 hover:border-blue-400 hover:text-blue-700 transition-colors"
+                className="flex flex-col sm:flex-row gap-3"
               >
-                {r.registry_id}
-              </button>
-            ))}
-          </div>
-        )}
+                <div className="relative flex-1">
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    className="form-input pl-9 font-mono"
+                    placeholder="Enter Unique Registry ID (e.g., QS-2026-06E9DB32)"
+                    value={registryId}
+                    onChange={(e) => setRegistryId(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={verifying || !registryId.trim()}
+                  className="btn-primary"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  {verifying ? "Verifying..." : "Verify Record"}
+                </button>
+              </form>
+
+              {recentRecords.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-500 font-medium">Quick select:</span>
+                  {recentRecords.slice(0, 6).map((r) => (
+                    <button
+                      key={r.registry_id}
+                      type="button"
+                      onClick={() => {
+                        setRegistryId(r.registry_id);
+                        runVerify(r.registry_id);
+                      }}
+                      className="font-mono rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700 hover:border-blue-400 hover:text-blue-700 transition-colors"
+                    >
+                      {r.registry_id}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="space-y-4">
+              <label
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleQrImageUpload(e.dataTransfer.files?.[0]);
+                }}
+                className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/40 px-6 py-8 text-center cursor-pointer hover:bg-blue-50 transition-colors"
+              >
+                <div className="h-12 w-12 rounded-full bg-white border border-blue-200 flex items-center justify-center text-blue-600 shadow-sm">
+                  <Upload className="h-6 w-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-slate-900">
+                    {verifying
+                      ? "Decoding QR & verifying ML-DSA-65 signature..."
+                      : "Click to upload QR code image or drag & drop"}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Supports PNG, JPG, JPEG, WEBP, BMP (max 5 MB) — zero personal data stored in QR.
+                  </p>
+                </div>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/bmp"
+                  className="hidden"
+                  disabled={verifying}
+                  onChange={(e) => {
+                    handleQrImageUpload(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+
+              {qrPreviewUrl && (
+                <div className="flex flex-col sm:flex-row items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                  <img
+                    src={qrPreviewUrl}
+                    alt="Uploaded QR code preview"
+                    className="h-20 w-20 rounded border border-slate-200 bg-white object-contain p-1 shrink-0"
+                  />
+                  <div className="space-y-1 min-w-0 flex-1 text-center sm:text-left">
+                    <p className="font-semibold text-slate-800">Uploaded QR Preview</p>
+                    {qrDecodedText ? (
+                      <p className="font-mono text-[11px] text-emerald-700 break-all">
+                        Decoded: {qrDecodedText}
+                      </p>
+                    ) : (
+                      <p className="text-slate-500">
+                        {verifying ? "Reading QR payload..." : "Upload a clear QR image to decode."}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -199,6 +333,15 @@ export const VerificationPage: React.FC = () => {
           </div>
 
           <div className="panel-body space-y-4 text-sm">
+            {report.is_superseded && (
+              <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                <strong>Superseded Version (VALID_SUPERSEDED):</strong> Version v{report.version}{" "}
+                is authentic, but a newer version (v{report.latest_version}) exists.
+              </div>
+            )}
+
+            <VerifiedLandDetailsCard report={report} showRecordLink />
+
             {report.failure_reason && (
               <div className="rounded-md bg-red-50 border border-red-200 p-3 text-xs text-red-800">
                 <strong>Failure Details:</strong> {report.failure_reason}

@@ -725,9 +725,13 @@ def verify_land_record(
         "mandal": record.mandal,
         "village": record.village,
         "survey_number": record.survey_number,
+        "subdivision_no": record.subdivision_no or "",
+        "plot_number": record.plot_number,
         "land_area": record.land_area,
         "land_unit": record.land_unit,
         "land_classification": record.land_classification,
+        "registration_date": record.registration_date,
+        "document_reference_number": record.document_reference_number,
         "current_version": record.current_version,
         "verified_version": target_version_no,
         "is_superseded": is_historical,
@@ -904,7 +908,7 @@ def generate_qr_image_png(registry_id: str, verification_url: str) -> bytes:
     qr.make(fit=True)
     img = qr.make_image(fill_color="#0F172A", back_color="#FFFFFF")
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    img.save(buf, kind="PNG")
     return buf.getvalue()
 
 

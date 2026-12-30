@@ -8,8 +8,16 @@ are persisted in SQLite.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any
 
 from app.extensions import db
+
+
+class _TypedModelInitMixin:
+    """Lets static type checkers (Pyrefly/Pyright) accept Flask-SQLAlchemy column kwargs."""
+
+    if TYPE_CHECKING:
+        def __init__(self, **kwargs: Any) -> None: ...
 
 
 def utcnow() -> datetime:
@@ -17,7 +25,7 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class PublicKey(db.Model):
+class PublicKey(_TypedModelInitMixin, db.Model):
     """Stores public verification keys and metadata (never private keys)."""
 
     __tablename__ = "public_keys"
@@ -48,7 +56,7 @@ class PublicKey(db.Model):
         }
 
 
-class LandRecord(db.Model):
+class LandRecord(_TypedModelInitMixin, db.Model):
     """Registered synthetic land ownership record."""
 
     __tablename__ = "land_records"
@@ -161,7 +169,7 @@ class LandRecord(db.Model):
         return data
 
 
-class DigitalSignature(db.Model):
+class DigitalSignature(_TypedModelInitMixin, db.Model):
     """Stores ML-DSA-65 detached signatures linked to a land record and public key."""
 
     __tablename__ = "digital_signatures"
@@ -211,7 +219,7 @@ class DigitalSignature(db.Model):
         }
 
 
-class RecordVersion(db.Model):
+class RecordVersion(_TypedModelInitMixin, db.Model):
     """Immutable snapshot of each version of a land record."""
 
     __tablename__ = "record_versions"
@@ -261,7 +269,7 @@ class RecordVersion(db.Model):
         }
 
 
-class OwnershipTransfer(db.Model):
+class OwnershipTransfer(_TypedModelInitMixin, db.Model):
     """Two-step ownership transfer workflow: PENDING -> APPROVED | REJECTED (SRS FR-13/FR-14)."""
 
     __tablename__ = "ownership_transfers"
@@ -304,7 +312,7 @@ class OwnershipTransfer(db.Model):
         }
 
 
-class VerificationLog(db.Model):
+class VerificationLog(_TypedModelInitMixin, db.Model):
     """Records every verification attempt (including failed and unknown lookups)."""
 
     __tablename__ = "verification_logs"
@@ -338,7 +346,7 @@ class VerificationLog(db.Model):
         }
 
 
-class AuditLog(db.Model):
+class AuditLog(_TypedModelInitMixin, db.Model):
     """Hash-linked tamper-evident audit trail."""
 
     __tablename__ = "audit_logs"
@@ -374,7 +382,7 @@ class AuditLog(db.Model):
         }
 
 
-class AuditCheckpoint(db.Model):
+class AuditCheckpoint(_TypedModelInitMixin, db.Model):
     """ML-DSA-65 signed checkpoint of the audit trail chain head.
 
     Checkpoints can be exported and stored independently to detect

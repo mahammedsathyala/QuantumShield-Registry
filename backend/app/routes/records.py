@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
+from urllib.parse import parse_qs, urlparse
 
 from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy import asc, desc, or_
@@ -18,7 +20,7 @@ from app.services.registry_service import (
     verify_offline_proof_bundle,
 )
 from app.utils.auth import require_roles
-from app.utils.validators import ValidationError, validate_registration_payload
+from app.utils.validators import REGISTRY_ID_PATTERN, ValidationError, validate_registration_payload
 
 records_bp = Blueprint("records", __name__, url_prefix="/api/records")
 
@@ -236,6 +238,112 @@ def verify_proof_bundle():
         return jsonify({"error": "Upload a valid JSON proof bundle object."}), 400
     result = verify_offline_proof_bundle(payload)
     return jsonify(result), 200 if result.get("valid") else 400
+
+
+_ALLOWED_QR_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+_MAX_QR_BYTES = 5 * 1024 * 1024
+
+
+def _extract_registry_id_from_qr_text(raw_text: str) -> tuple[str | None, int | None]:
+    """Extract (registry_id, optional_version) from a decoded QR URL or plain ID."""
+    text = (raw_text or "").strip()
+    if not text:
+        return None, None
+    version_no: int | None = None
+    if text.startswith("http://") or text.startswith("https://"):
+        parsed = urlparse(text)
+        qs = parse_qs(parsed.query)
+        raw_ver = (qs.get("version") or [None])[0]
+        if raw_ver and raw_ver.isdigit() and int(raw_ver) >= 1:
+            version_no = int(raw_ver)
+        segments = [seg for seg in parsed.path.split("/") if seg]
+        candidate = segments[-1].upper() if segments else ""
+    else:
+        candidate = text.upper()
+
+    if REGISTRY_ID_PATTERN.match(candidate):
+        return candidate, version_no
+    match = re.search(r"QS[R]?-\d{4}-[A-Z0-9]{4,12}", text.upper())
+    if match:
+        return match.group(0), version_no
+    return None, None
+
+
+@records_bp.post("/verify-qr-upload")
+def verify_qr_upload():
+    """Decode an uploaded QR image (PNG/JPG/WEBP) and verify the linked land record live."""
+    file_obj = request.files.get("file")
+    if not file_obj or not file_obj.filename:
+        return jsonify({"error_code": "VALIDATION_ERROR", "error": "Upload a QR code image file."}), 400
+    lower_name = file_obj.filename.lower()
+    if not any(lower_name.endswith(ext) for ext in _ALLOWED_QR_EXTS):
+        return (
+            jsonify(
+                {
+                    "error_code": "VALIDATION_ERROR",
+                    "error": "Unsupported image type. Upload PNG, JPG, JPEG, WEBP, or BMP.",
+                }
+            ),
+            400,
+        )
+    raw_bytes = file_obj.read(_MAX_QR_BYTES + 1)
+    if len(raw_bytes) == 0:
+        return jsonify({"error_code": "VALIDATION_ERROR", "error": "Uploaded image is empty."}), 400
+    if len(raw_bytes) > _MAX_QR_BYTES:
+        return jsonify({"error_code": "VALIDATION_ERROR", "error": "QR image exceeds 5 MB limit."}), 400
+
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return (
+            jsonify(
+                {
+                    "error_code": "DECODER_UNAVAILABLE",
+                    "error": "Server QR image decoder (OpenCV) is not installed on this host. Enter the unique Registry ID directly.",
+                }
+            ),
+            503,
+        )
+
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+    mat = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if mat is None:
+        return jsonify({"error_code": "INVALID_IMAGE", "error": "Could not read the uploaded image file."}), 400
+
+    detector = cv2.QRCodeDetector()
+    decoded_text, _, _ = detector.detectAndDecode(mat)
+    if not decoded_text:
+        # Retry on grayscale for higher contrast photos/screenshots
+        gray = cv2.cvtColor(mat, cv2.COLOR_BGR2GRAY)
+        decoded_text, _, _ = detector.detectAndDecode(gray)
+
+    if not decoded_text:
+        return (
+            jsonify(
+                {
+                    "error_code": "QR_NOT_FOUND",
+                    "error": "No readable QR code found in this image. Upload a clear, uncropped QR code image.",
+                }
+            ),
+            400,
+        )
+
+    reg_id, version_no = _extract_registry_id_from_qr_text(decoded_text)
+    if not reg_id:
+        return (
+            jsonify(
+                {
+                    "error_code": "INVALID_QR_PAYLOAD",
+                    "error": f"Decoded QR content does not contain a valid QuantumShield Registry ID: {decoded_text[:120]}",
+                }
+            ),
+            400,
+        )
+
+    report, status_code = verify_land_record(reg_id, source="QR", version_no=version_no)
+    report["decoded_qr_text"] = decoded_text
+    return jsonify(report), status_code
 
 
 @records_bp.get("/<string:registry_id>/qr")

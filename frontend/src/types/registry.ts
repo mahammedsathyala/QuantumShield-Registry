@@ -105,9 +105,13 @@ export interface PublicSummary {
   mandal: string;
   village: string;
   survey_number: string;
+  subdivision_no?: string;
+  plot_number?: string;
   land_area: string;
   land_unit: string;
   land_classification: string;
+  registration_date?: string;
+  document_reference_number?: string;
   current_version: number;
   verified_version: number;
   is_superseded: boolean;

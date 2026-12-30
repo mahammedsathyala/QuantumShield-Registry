@@ -4,6 +4,7 @@ import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
+import { VerifiedLandDetailsCard } from "../components/VerifiedLandDetailsCard";
 import { api } from "../services/api";
 import type { VerificationReport } from "../types/registry";
 import { formatDateTime } from "../utils/format";
@@ -127,30 +128,7 @@ export const PublicVerifyPage: React.FC = () => {
                 </div>
               )}
 
-              {report.public_summary && (
-                <div className="rounded bg-slate-50 border border-slate-200 p-3.5 text-xs grid grid-cols-2 gap-2">
-                  <div>
-                    <span className="text-slate-500">Owner (Masked):</span>{" "}
-                    <strong className="font-mono">{report.public_summary.masked_owner_name}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Location:</span>{" "}
-                    <strong>
-                      {report.public_summary.village}, {report.public_summary.district}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Survey No:</span>{" "}
-                    <strong className="font-mono">{report.public_summary.survey_number}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Area:</span>{" "}
-                    <strong>
-                      {report.public_summary.land_area} {report.public_summary.land_unit}
-                    </strong>
-                  </div>
-                </div>
-              )}
+              <VerifiedLandDetailsCard report={report} />
 
               {report.failure_reason && (
                 <div className="rounded bg-red-50 border border-red-200 p-3 text-xs text-red-800">

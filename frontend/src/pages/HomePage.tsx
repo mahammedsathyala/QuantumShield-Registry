@@ -294,6 +294,13 @@ export const HomePage: React.FC = () => {
               )}
             </div>
 
+            <Link
+              to="/verify"
+              className="rounded-lg px-3.5 py-2 hover:bg-white/10 hover:text-white transition-colors inline-flex items-center gap-1.5 text-cyan-200 font-semibold"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              Verify QR
+            </Link>
             <button
               type="button"
               onClick={() => scrollTo("contact")}
@@ -342,6 +349,13 @@ export const HomePage: React.FC = () => {
             >
               Features
             </button>
+            <Link
+              to="/verify"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2 rounded-lg text-cyan-200 font-semibold hover:bg-white/10"
+            >
+              Verify QR / Unique Code
+            </Link>
             <Link
               to="/dashboard"
               className="block px-3 py-2 rounded-lg hover:bg-white/10"
