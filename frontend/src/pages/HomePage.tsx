@@ -110,13 +110,13 @@ const FEATURE_STRIP = [
   },
   {
     icon: Cloud,
-    title: "Secure & Scalable",
-    subtitle: "Modular API Layer",
+    title: "Modular Prototype",
+    subtitle: "REST API Architecture",
   },
   {
     icon: Landmark,
     title: "Transparent Governance",
-    subtitle: "Builds Public Trust",
+    subtitle: "Role-Based Workflow Prototype",
   },
 ];
 
@@ -343,8 +343,8 @@ export const HomePage: React.FC = () => {
 
           {/* Right Status & Login CTA */}
           <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden xl:inline-flex items-center text-[11px] font-medium text-slate-300/90 border-l border-white/15 pl-4">
-              Secure • Trusted • Post-Quantum Ready
+            <span className="hidden xl:inline-flex items-center text-[11px] font-medium text-amber-200/95 border-l border-white/15 pl-4">
+              Synthetic Prototype • Not a Government Portal
             </span>
             <Link
               to="/login"
@@ -433,9 +433,9 @@ export const HomePage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center min-h-[430px]">
             {/* Left Content */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-blue-950/60 px-4 py-1.5 text-xs font-medium text-cyan-200 backdrop-blur-sm">
-                <ShieldCheck className="h-3.5 w-3.5 text-cyan-300" />
-                Next-Gen Security for Digital Land Records
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-950/50 px-4 py-1.5 text-xs font-medium text-amber-200 backdrop-blur-sm">
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+                Research Prototype • Not a Government Portal
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-extrabold tracking-tight leading-[1.08]">
@@ -662,9 +662,9 @@ export const HomePage: React.FC = () => {
           <div className="space-y-1 max-w-2xl">
             <p className="text-sm font-bold text-white">QuantumShield Registry</p>
             <p className="text-amber-300/90">
-              Notice: Synthetic prototype only — not connected to any government land
-              database. Cryptographic verification confirms data integrity since signing, not legal
-              land ownership.
+              Prototype Notice: Synthetic data prototype only — NOT an official government portal
+              and NOT connected to any government land database. Cryptographic verification confirms
+              data integrity since signing, not legal land ownership.
             </p>
           </div>
           <div className="flex flex-col items-start md:items-end gap-1.5 shrink-0">

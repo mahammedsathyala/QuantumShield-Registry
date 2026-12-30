@@ -45,14 +45,14 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
             {currentNav.label}
           </h1>
           <p className="text-[11px] text-slate-500 hidden sm:block">
-            Quantum Security in Governance • Tamper-Evident Registry Prototype
+            Synthetic Prototype • Not a Government Portal
           </p>
         </div>
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
         <span className="hidden md:inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">
-          Synthetic Data
+          Prototype • Synthetic Data
         </span>
         <span
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
