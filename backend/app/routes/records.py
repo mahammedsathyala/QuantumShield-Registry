@@ -2,28 +2,37 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy import asc, desc, or_
 
 from app.models.models import LandRecord, RecordVersion, VerificationLog
 from app.services.registry_service import (
+    build_portable_proof_bundle,
     create_record_version,
     generate_qr_image_png,
     register_land_record,
     simulate_tamper_verification,
     verify_land_record,
+    verify_offline_proof_bundle,
 )
+from app.utils.auth import require_roles
 from app.utils.validators import ValidationError, validate_registration_payload
 
 records_bp = Blueprint("records", __name__, url_prefix="/api/records")
 
 
 @records_bp.post("")
+@require_roles("REGISTRAR")
 def create_record():
     payload = request.get_json(silent=True)
     cleaned = validate_registration_payload(payload)
     try:
-        created = register_land_record(cleaned, is_demo_data=bool(payload.get("is_demo_data", False)))
+        # Keep public API records clearly distinct from seeded demo dataset unless explicitly allowed
+        is_demo = bool(payload.get("is_demo_data", False)) and current_app.config.get("PROTOTYPE_MODE", False)
+        signing_mode = str(payload.get("signing_mode") or "").strip() or None
+        created = register_land_record(cleaned, is_demo_data=is_demo, signing_mode=signing_mode)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 409
     return jsonify({"message": "Land record registered and signed with ML-DSA-65.", "record": created}), 201
@@ -54,10 +63,18 @@ def list_records():
 
     date_from = (request.args.get("date_from") or "").strip()
     if date_from:
+        try:
+            date.fromisoformat(date_from)
+        except ValueError:
+            return jsonify({"error": "date_from must use YYYY-MM-DD format."}), 400
         query = query.filter(LandRecord.registration_date >= date_from)
 
     date_to = (request.args.get("date_to") or "").strip()
     if date_to:
+        try:
+            date.fromisoformat(date_to)
+        except ValueError:
+            return jsonify({"error": "date_to must use YYYY-MM-DD format."}), 400
         query = query.filter(LandRecord.registration_date <= date_to)
 
     sort_by = request.args.get("sort_by", "created_at")
@@ -115,6 +132,7 @@ def get_record(registry_id: str):
 
 
 @records_bp.post("/<string:registry_id>/versions")
+@require_roles("REGISTRAR")
 def add_version(registry_id: str):
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -189,6 +207,28 @@ def get_record_history(registry_id: str):
     )
 
 
+@records_bp.get("/<string:registry_id>/proof")
+def export_record_proof(registry_id: str):
+    """Export a self-contained portable JSON proof bundle (no secret material)."""
+    try:
+        bundle = build_portable_proof_bundle(registry_id)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(bundle), 200
+
+
+@records_bp.post("/verify-proof")
+def verify_proof_bundle():
+    """Statelessly verify an uploaded portable JSON proof bundle without querying DB records."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Upload a valid JSON proof bundle object."}), 400
+    result = verify_offline_proof_bundle(payload)
+    return jsonify(result), 200 if result.get("valid") else 400
+
+
 @records_bp.get("/<string:registry_id>/qr")
 def get_record_qr(registry_id: str):
     record = LandRecord.query.filter_by(registry_id=registry_id).first()
@@ -196,6 +236,11 @@ def get_record_qr(registry_id: str):
         return jsonify({"error": f"Record '{registry_id}' not found."}), 404
 
     base_url = current_app.config["FRONTEND_BASE_URL"].rstrip("/")
+    requested_origin = (request.args.get("origin") or "").strip().rstrip("/")
+    if requested_origin:
+        allowed_origins = {o.rstrip("/") for o in current_app.config.get("CORS_ORIGINS", [])}
+        if requested_origin in allowed_origins or requested_origin == base_url:
+            base_url = requested_origin
     verification_url = f"{base_url}/verify/{record.registry_id}"
 
     # Optional JSON metadata mode so frontend can render the verification URL alongside PNG

@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CheckCircle2, Search, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
+import { CheckCircle2, FileJson, Search, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { api } from "../services/api";
-import type { LandRecord, TamperSimulationReport, VerificationReport } from "../types/registry";
+import type {
+  LandRecord,
+  OfflineProofReport,
+  TamperSimulationReport,
+  VerificationReport,
+} from "../types/registry";
 import { formatDateTime } from "../utils/format";
 
 const TAMPER_FIELDS = [
@@ -32,6 +37,12 @@ export const VerificationPage: React.FC = () => {
   const [corruptSig, setCorruptSig] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [simReport, setSimReport] = useState<TamperSimulationReport | null>(null);
+
+  // Offline proof bundle verifier
+  const [proofJson, setProofJson] = useState("");
+  const [proofReport, setProofReport] = useState<OfflineProofReport | null>(null);
+  const [proofError, setProofError] = useState<string | null>(null);
+  const [verifyingProof, setVerifyingProof] = useState(false);
 
   useEffect(() => {
     api
@@ -192,6 +203,12 @@ export const VerificationPage: React.FC = () => {
               </div>
             )}
 
+            {report.key_status_notice && (
+              <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                <strong>Key Lifecycle Notice:</strong> {report.key_status_notice}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-1">
                 <p className="text-xs uppercase font-semibold text-slate-500">Original Stored Hash</p>
@@ -229,8 +246,19 @@ export const VerificationPage: React.FC = () => {
               <div className="p-3 rounded border border-slate-200">
                 <p className="text-slate-500">Algorithm</p>
                 <p className="mt-1 font-semibold text-slate-900 font-mono">
-                  {report.algorithm} ({report.standard})
+                  {report.signing_mode === "HYBRID"
+                    ? `${report.classical_algorithm || "Ed25519"} + ${report.algorithm}`
+                    : `${report.algorithm} (${report.standard})`}
                 </p>
+                {report.signing_mode === "HYBRID" && (
+                  <p
+                    className={`mt-0.5 text-[11px] font-semibold ${
+                      report.classical_signature_valid ? "text-emerald-700" : "text-red-700"
+                    }`}
+                  >
+                    Ed25519: {report.classical_signature_valid ? "VALID" : "INVALID"}
+                  </p>
+                )}
               </div>
               <div className="p-3 rounded border border-slate-200">
                 <p className="text-slate-500">Verified At</p>
@@ -350,6 +378,101 @@ export const VerificationPage: React.FC = () => {
           </form>
         </div>
       )}
+
+      {/* Offline Stateless Proof Bundle Verifier */}
+      <div className="panel">
+        <div className="panel-header">
+          <div className="flex items-center gap-2">
+            <FileJson className="h-4 w-4 text-blue-600" />
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Offline Portable Proof Bundle Verifier (Stateless)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Upload or paste an exported <code>-proof.json</code> bundle to verify SHA-256 +
+                ML-DSA-65 (and Ed25519 if hybrid) without querying database records.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="panel-body space-y-3">
+          <input
+            type="file"
+            accept=".json,application/json"
+            className="text-xs text-slate-600 file:mr-3 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-slate-100"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              file.text().then((txt) => setProofJson(txt));
+            }}
+          />
+          <textarea
+            rows={4}
+            className="form-input font-mono text-xs"
+            placeholder='Paste exported JSON proof bundle here...'
+            value={proofJson}
+            onChange={(e) => setProofJson(e.target.value)}
+          />
+          <button
+            type="button"
+            disabled={!proofJson.trim() || verifyingProof}
+            onClick={async () => {
+              setProofError(null);
+              setProofReport(null);
+              setVerifyingProof(true);
+              try {
+                const parsed = JSON.parse(proofJson);
+                const res = await api.verifyOfflineProof(parsed);
+                setProofReport(res);
+              } catch (err) {
+                setProofError(
+                  err instanceof SyntaxError
+                    ? "Invalid JSON format. Upload or paste an exported proof JSON file."
+                    : err instanceof Error
+                    ? err.message
+                    : "Offline verification failed."
+                );
+              } finally {
+                setVerifyingProof(false);
+              }
+            }}
+            className="btn-secondary text-xs"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {verifyingProof ? "Verifying Bundle..." : "Verify Proof Bundle Offline"}
+          </button>
+          {proofError && <p className="text-xs text-red-600">{proofError}</p>}
+          {proofReport && (
+            <div
+              className={`rounded-md border p-4 text-xs space-y-1.5 ${
+                proofReport.valid
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  : "bg-red-50 border-red-200 text-red-900"
+              }`}
+            >
+              <p className="font-bold text-sm">Verdict: {proofReport.verdict}</p>
+              {proofReport.error && <p>{proofReport.error}</p>}
+              {proofReport.registry_id && (
+                <p className="font-mono">
+                  Record: {proofReport.registry_id} (v{proofReport.version}) • Mode:{" "}
+                  {proofReport.signing_mode}
+                </p>
+              )}
+              <p>
+                Hash Match: <strong>{String(proofReport.hash_match)}</strong> • ML-DSA-65:{" "}
+                <strong>{String(proofReport.pqc_signature_valid)}</strong>
+                {proofReport.classical_signature_valid !== null &&
+                  proofReport.classical_signature_valid !== undefined && (
+                    <>
+                      {" "}
+                      • Ed25519: <strong>{String(proofReport.classical_signature_valid)}</strong>
+                    </>
+                  )}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

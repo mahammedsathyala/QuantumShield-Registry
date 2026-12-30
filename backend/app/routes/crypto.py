@@ -13,6 +13,8 @@ from app.crypto.mldsa_service import (
     verify_signature,
 )
 from app.models.models import DigitalSignature, PublicKey, VerificationLog
+from app.services.registry_service import rotate_active_signing_key, update_public_key_status
+from app.utils.auth import require_roles
 
 crypto_bp = Blueprint("crypto", __name__, url_prefix="/api/crypto")
 
@@ -28,10 +30,15 @@ def crypto_status():
     failed_verifications = VerificationLog.query.filter_by(final_status="FAILED").count()
     public_keys = [pk.to_dict() for pk in PublicKey.query.order_by(PublicKey.id.desc()).all()]
 
+    ed_keystore = current_app.extensions.get("ed25519_keystore")
+    hybrid_meta = ed_keystore.get_public_metadata() if ed_keystore else None
+
     return jsonify(
         {
             "capabilities": capabilities,
             "active_key": key_meta,
+            "hybrid_companion_key": hybrid_meta,
+            "default_signing_mode": current_app.config.get("DEFAULT_SIGNING_MODE", "mldsa65"),
             "public_keys": public_keys,
             "runtime_metrics": {
                 "signatures_generated": total_signatures,
@@ -41,6 +48,34 @@ def crypto_status():
             "signature_context": current_app.config["SIGNATURE_CONTEXT"].decode("utf-8"),
         }
     )
+
+
+@crypto_bp.post("/keys/rotate")
+@require_roles("REGISTRAR")
+def rotate_signing_key():
+    """Rotate the active ML-DSA-65 signing key (old key moves to RETIRED)."""
+    payload = request.get_json(silent=True) or {}
+    reason = str(payload.get("reason") or "Manual key rotation from security console").strip()
+    result = rotate_active_signing_key(reason=reason)
+    return jsonify({"message": "ML-DSA-65 signing key rotated successfully.", **result}), 201
+
+
+@crypto_bp.post("/keys/<string:key_id>/status")
+@require_roles("REGISTRAR")
+def set_key_status(key_id: str):
+    """Transition a non-active public key between RETIRED and REVOKED."""
+    payload = request.get_json(silent=True) or {}
+    new_status = str(payload.get("status") or "").strip()
+    reason = str(payload.get("reason") or "").strip()
+    if not new_status:
+        return jsonify({"error": "Provide target status ('RETIRED' or 'REVOKED')."}), 400
+    try:
+        updated = update_public_key_status(key_id, new_status, reason=reason)
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"message": f"Public key '{key_id}' status updated to {updated['status']}.", "key": updated}), 200
 
 
 @crypto_bp.post("/self-test")
@@ -66,7 +101,9 @@ def demo_sign_verify():
     ctx = b"QuantumShield-InteractiveDemo-v1"
     key_id, sig_bytes = keystore.sign(canonical.encode("utf-8"), context=ctx)
     pub_key = PublicKey.query.filter_by(key_id=key_id).first()
-    pk_bytes = base64.b64decode(pub_key.public_key_b64) if pub_key else b""
+    if not pub_key:
+        return jsonify({"error": f"Active public key '{key_id}' is not registered in the database."}), 500
+    pk_bytes = base64.b64decode(pub_key.public_key_b64)
 
     original_valid = verify_signature(pk_bytes, sig_bytes, canonical.encode("utf-8"), context=ctx)
 

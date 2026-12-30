@@ -20,12 +20,16 @@ export interface SignatureInfo {
   version: number;
   algorithm: string;
   standard: string;
+  signing_mode?: string;
   signed_hash_sha256: string;
   signature_preview: string;
   signature_size_bytes: number;
   context_label: string;
   public_key_id: string | null;
+  public_key_status?: string | null;
   public_key_fingerprint: string | null;
+  classical_algorithm?: string | null;
+  classical_signature_size_bytes?: number | null;
   signed_at: string | null;
 }
 
@@ -94,7 +98,12 @@ export interface VerificationReport {
   signature_verification_result: string;
   algorithm: string;
   standard: string;
+  signing_mode?: string;
+  classical_algorithm?: string | null;
+  classical_signature_valid?: boolean | null;
   public_key?: PublicKeyInfo | null;
+  public_key_status?: string | null;
+  key_status_notice?: string | null;
   signature_size_bytes?: number | null;
   source: string;
   failure_reason: string | null;
@@ -213,6 +222,37 @@ export interface BenchmarkResponse {
     cpu_count: number | null;
   };
   disclaimer: string;
+}
+
+export interface OfflineProofReport {
+  valid: boolean;
+  verdict: string;
+  offline_stateless?: boolean;
+  registry_id?: string | null;
+  version?: number | null;
+  signing_mode?: string;
+  algorithm?: string;
+  public_key_id?: string | null;
+  original_hash?: string;
+  calculated_hash?: string;
+  hash_match?: boolean;
+  pqc_signature_valid?: boolean;
+  classical_signature_valid?: boolean | null;
+  verified_at?: string;
+  error?: string;
+}
+
+export interface RewriteSimulationReport {
+  sandbox_only: boolean;
+  database_altered: boolean;
+  checkpoint_id: string;
+  mutated_event_id: string;
+  hash_chain_alone_detects_rewrite: boolean;
+  checkpoint_detects_rewrite: boolean;
+  original_signed_head_hash: string;
+  rewritten_head_hash: string | null;
+  verdict: string;
+  explanation: string;
 }
 
 export interface Pagination {

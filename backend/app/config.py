@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -10,15 +11,25 @@ INSTANCE_DIR = BASE_DIR / "instance"
 KEYS_DIR = INSTANCE_DIR / "keys"
 
 
+def _load_secret_key() -> str:
+    env_key = os.environ.get("QS_SECRET_KEY")
+    if env_key:
+        return env_key
+    env_name = os.environ.get("QS_ENV", "prototype-development").lower()
+    if env_name in {"production", "prod"}:
+        raise RuntimeError("QS_SECRET_KEY must be set when QS_ENV=production.")
+    return secrets.token_hex(32)
+
+
 class Config:
     """Base configuration."""
 
     APP_NAME = "QuantumShield Registry"
-    APP_VERSION = "1.0.0"
+    APP_VERSION = "1.1.0"
     ENVIRONMENT = os.environ.get("QS_ENV", "prototype-development")
     PROTOTYPE_MODE = True
 
-    SECRET_KEY = os.environ.get("QS_SECRET_KEY", "dev-only-change-in-production")
+    SECRET_KEY = _load_secret_key()
 
     INSTANCE_DIR = INSTANCE_DIR
     KEYS_DIR = KEYS_DIR
@@ -26,14 +37,23 @@ class Config:
         os.environ.get("QS_KEYSTORE_PATH", str(KEYS_DIR / "mldsa65_keystore.json"))
     )
     KEYSTORE_PASSPHRASE = os.environ.get("QS_KEYSTORE_PASSPHRASE")
+    ED25519_KEYSTORE_PATH = Path(
+        os.environ.get("QS_ED25519_KEYSTORE_PATH", str(KEYS_DIR / "ed25519_keystore.json"))
+    )
 
     SQLALCHEMY_DATABASE_URI = os.environ.get(
         "QS_DATABASE_URI", f"sqlite:///{(INSTANCE_DIR / 'quantumshield.db').as_posix()}"
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # Base URL embedded inside QR verification codes
+    # Base URL embedded inside QR verification codes (set to LAN IP for phone scanning)
     FRONTEND_BASE_URL = os.environ.get("QS_FRONTEND_URL", "http://localhost:5173")
+
+    # Optional signing mode: "mldsa65" (default FIPS 204) or "hybrid" (Ed25519 + ML-DSA-65)
+    DEFAULT_SIGNING_MODE = os.environ.get("QS_SIGNING_MODE", "mldsa65")
+
+    # Optional RBAC enforcement (disabled by default in prototype so all endpoints remain easy to explore)
+    AUTH_ENFORCED = os.environ.get("QS_AUTH_ENFORCED", "false").lower() == "true"
 
     # Allowed CORS origins for local React/Vite frontend
     CORS_ORIGINS = [

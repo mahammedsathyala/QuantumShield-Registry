@@ -5,15 +5,35 @@ import type {
   BenchmarkResponse,
   DashboardSummary,
   LandRecord,
+  OfflineProofReport,
   Pagination,
   PublicKeyInfo,
   RecordVersion,
+  RewriteSimulationReport,
   TamperSimulationReport,
   VerificationLog,
   VerificationReport,
 } from "../types/registry";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+const ROLE_TOKEN_KEY = "qs_role_token";
+
+export function getStoredRoleToken(): string | null {
+  try {
+    return localStorage.getItem(ROLE_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredRoleToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(ROLE_TOKEN_KEY, token);
+    else localStorage.removeItem(ROLE_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -27,9 +47,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const roleToken = getStoredRoleToken();
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
       "Content-Type": "application/json",
+      ...(roleToken ? { "X-QS-Role-Token": roleToken } : {}),
       ...(options?.headers || {}),
     },
     ...options,
@@ -141,6 +163,53 @@ export const api = {
   getQrImageUrl: (registryId: string) =>
     `${API_BASE}/api/records/${encodeURIComponent(registryId)}/qr`,
 
+  exportProofBundle: (registryId: string) =>
+    request<Record<string, unknown>>(`/api/records/${encodeURIComponent(registryId)}/proof`),
+
+  verifyOfflineProof: async (bundle: Record<string, unknown>): Promise<OfflineProofReport> => {
+    const res = await fetch(`${API_BASE}/api/records/verify-proof`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bundle),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 200 || res.status === 400) {
+      return data as OfflineProofReport;
+    }
+    throw new ApiError(data.error || "Offline proof verification failed", res.status);
+  },
+
+  simulateAuditRewrite: (checkpointId?: string) =>
+    request<RewriteSimulationReport>("/api/audit/simulate-rewrite", {
+      method: "POST",
+      body: JSON.stringify(checkpointId ? { checkpoint_id: checkpointId } : {}),
+    }),
+
+  rotateSigningKey: (reason: string) =>
+    request<{ message: string; previous_key_id: string | null; active_key: PublicKeyInfo }>(
+      "/api/crypto/keys/rotate",
+      { method: "POST", body: JSON.stringify({ reason }) }
+    ),
+
+  updateKeyStatus: (keyId: string, status: "RETIRED" | "REVOKED", reason: string) =>
+    request<{ message: string; key: PublicKeyInfo }>(
+      `/api/crypto/keys/${encodeURIComponent(keyId)}/status`,
+      { method: "POST", body: JSON.stringify({ status, reason }) }
+    ),
+
+  getAuthRoles: () =>
+    request<{
+      auth_enforced: boolean;
+      roles: Array<{ role: string; description: string }>;
+      current_actor: { role: string; actor: string; exp: number } | null;
+    }>("/api/auth/roles"),
+
+  createAuthSession: (role: string, actorName: string) =>
+    request<{ token: string; role: string; actor_name: string; auth_enforced: boolean }>(
+      "/api/auth/session",
+      { method: "POST", body: JSON.stringify({ role, actor_name: actorName }) }
+    ),
+
   listAudit: (params: Record<string, string | number | undefined>) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => {
@@ -190,6 +259,8 @@ export const api = {
         self_test: Record<string, unknown>;
       };
       active_key: PublicKeyInfo;
+      hybrid_companion_key?: PublicKeyInfo | null;
+      default_signing_mode?: string;
       public_keys: PublicKeyInfo[];
       runtime_metrics: {
         signatures_generated: number;
@@ -239,6 +310,8 @@ export const api = {
       signature_algorithm: string;
       signature_standard: string;
       frontend_base_url: string;
+      default_signing_mode?: string;
+      auth_enforced?: boolean;
       database_engine: string;
       record_count: number;
       key_storage: PublicKeyInfo;

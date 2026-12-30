@@ -131,14 +131,14 @@ def verify_audit_chain() -> dict:
             )
         expected_prev = entry.current_event_hash
 
-    latest_checkpoint = AuditCheckpoint.query.order_by(AuditCheckpoint.id.desc()).first()
-    checkpoint_result = None
-    if latest_checkpoint:
-        checkpoint_result = verify_checkpoint(latest_checkpoint, entries)
+    all_checkpoints = AuditCheckpoint.query.order_by(AuditCheckpoint.id.asc()).all()
+    checkpoint_results = [verify_checkpoint(cp, entries) for cp in all_checkpoints]
+    checkpoint_failures = [
+        res for res in checkpoint_results if not (res["signature_valid"] and res["head_anchored"] and res["event_count_matches"])
+    ]
+    checkpoint_result = checkpoint_results[-1] if checkpoint_results else None
 
-    chain_valid = len(broken) == 0 and (
-        checkpoint_result is None or checkpoint_result["signature_valid"] and checkpoint_result["head_anchored"]
-    )
+    chain_valid = len(broken) == 0 and len(checkpoint_failures) == 0
     return {
         "status": "VALID" if chain_valid else "TAMPERED",
         "chain_valid": chain_valid,
@@ -146,6 +146,8 @@ def verify_audit_chain() -> dict:
         "broken_events": broken,
         "chain_head_event_id": entries[-1].event_id,
         "chain_head_hash": entries[-1].current_event_hash,
+        "checkpoints_checked": len(checkpoint_results),
+        "checkpoint_failures": checkpoint_failures,
         "checkpoint_verification": checkpoint_result,
         "security_limitation": (
             "A hash chain inside SQLite detects isolated modifications or link breaks, "
@@ -218,7 +220,7 @@ def create_signed_checkpoint() -> AuditCheckpoint:
 
 
 def verify_checkpoint(checkpoint: AuditCheckpoint, entries: list[AuditLog] | None = None) -> dict:
-    """Verify ML-DSA-65 signature and chain-head anchoring of a checkpoint."""
+    """Verify ML-DSA-65 signature, chain-head anchoring, and event count of a checkpoint."""
     pub_key = checkpoint.public_key
     pk_bytes = base64.b64decode(pub_key.public_key_b64)
     sig_bytes = base64.b64decode(checkpoint.signature_b64)
@@ -235,22 +237,33 @@ def verify_checkpoint(checkpoint: AuditCheckpoint, entries: list[AuditLog] | Non
     sig_valid = verify_signature(pk_bytes, sig_bytes, msg_bytes, context=CHECKPOINT_CONTEXT)
 
     if entries is None:
-        anchor_entry = AuditLog.query.filter_by(event_id=checkpoint.chain_head_event_id).first()
+        all_entries = AuditLog.query.order_by(AuditLog.id.asc()).all()
     else:
-        anchor_entry = next((e for e in entries if e.event_id == checkpoint.chain_head_event_id), None)
+        all_entries = entries
+
+    anchor_index = next(
+        (idx for idx, e in enumerate(all_entries) if e.event_id == checkpoint.chain_head_event_id),
+        None,
+    )
+    anchor_entry = all_entries[anchor_index] if anchor_index is not None else None
 
     head_anchored = (
         anchor_entry is not None
         and anchor_entry.current_event_hash == checkpoint.chain_head_hash
     )
+    actual_count_at_anchor = (anchor_index + 1) if anchor_index is not None else None
+    event_count_matches = actual_count_at_anchor == checkpoint.event_count
 
     return {
         "checkpoint_id": checkpoint.checkpoint_id,
         "sequence_number": checkpoint.sequence_number,
         "algorithm": checkpoint.algorithm,
         "public_key_id": pub_key.key_id,
+        "public_key_status": pub_key.status,
         "signature_valid": sig_valid,
         "head_anchored": head_anchored,
+        "event_count_matches": event_count_matches,
+        "actual_event_count_at_anchor": actual_count_at_anchor,
         "event_count_at_checkpoint": checkpoint.event_count,
         "chain_head_hash": checkpoint.chain_head_hash,
         "created_at": checkpoint.created_at_iso,
@@ -265,42 +278,122 @@ def verify_external_checkpoint_payload(payload: dict) -> dict:
         "event_count",
         "chain_head_event_id",
         "chain_head_hash",
+        "public_key_id",
         "signature_b64",
         "created_at",
     ]
-    missing = [k for k in required if k not in payload]
+    missing = [k for k in required if not payload.get(k) and payload.get(k) != 0]
     if missing:
-        return {"valid": False, "error": f"Missing checkpoint fields: {', '.join(missing)}"}
+        return {"valid": False, "verdict": "INVALID_PAYLOAD", "error": f"Missing checkpoint fields: {', '.join(missing)}"}
 
-    key_id = payload.get("public_key_id")
-    pub_key = PublicKey.query.filter_by(key_id=key_id).first() if key_id else PublicKey.query.filter_by(status="ACTIVE").first()
+    key_id = str(payload["public_key_id"]).strip()
+    pub_key = PublicKey.query.filter_by(key_id=key_id).first()
     if not pub_key:
-        return {"valid": False, "error": "Referenced public key not found."}
+        return {"valid": False, "verdict": "UNKNOWN_PUBLIC_KEY", "error": f"Referenced public key '{key_id}' not found."}
 
     try:
         pk_bytes = base64.b64decode(pub_key.public_key_b64)
         sig_bytes = base64.b64decode(payload["signature_b64"])
     except Exception:
-        return {"valid": False, "error": "Invalid base64 encoding in checkpoint signature."}
+        return {"valid": False, "verdict": "INVALID_ENCODING", "error": "Invalid base64 encoding in checkpoint signature."}
 
     msg_bytes = _checkpoint_message(payload)
     sig_valid = verify_signature(pk_bytes, sig_bytes, msg_bytes, context=CHECKPOINT_CONTEXT)
-    anchor_entry = AuditLog.query.filter_by(event_id=payload["chain_head_event_id"]).first()
+
+    all_entries = AuditLog.query.order_by(AuditLog.id.asc()).all()
+    anchor_index = next(
+        (idx for idx, e in enumerate(all_entries) if e.event_id == payload["chain_head_event_id"]),
+        None,
+    )
+    anchor_entry = all_entries[anchor_index] if anchor_index is not None else None
     head_matches = anchor_entry is not None and anchor_entry.current_event_hash == payload["chain_head_hash"]
+    actual_count = (anchor_index + 1) if anchor_index is not None else None
+    count_matches = actual_count == payload["event_count"]
+
+    valid = sig_valid and head_matches and count_matches
+    if valid:
+        verdict = "MATCHED"
+    elif not sig_valid:
+        verdict = "SIGNATURE_INVALID"
+    elif not head_matches:
+        verdict = "DATABASE_HISTORY_MISMATCH"
+    else:
+        verdict = "EVENT_COUNT_MISMATCH"
 
     return {
-        "valid": sig_valid and head_matches,
+        "valid": valid,
         "signature_valid": sig_valid,
         "head_matches_database": head_matches,
+        "event_count_matches": count_matches,
+        "expected_event_count": payload["event_count"],
+        "actual_event_count": actual_count,
+        "public_key_id": pub_key.key_id,
+        "public_key_status": pub_key.status,
         "checkpoint_id": payload["checkpoint_id"],
         "chain_head_event_id": payload["chain_head_event_id"],
         "chain_head_hash": payload["chain_head_hash"],
         "database_event_hash": anchor_entry.current_event_hash if anchor_entry else None,
-        "verdict": (
-            "MATCHED"
-            if (sig_valid and head_matches)
-            else "SIGNATURE_INVALID"
-            if not sig_valid
-            else "DATABASE_HISTORY_MISMATCH"
+        "verdict": verdict,
+    }
+
+
+def simulate_full_history_rewrite(checkpoint_id: str | None = None) -> dict:
+    """In-memory simulation proving how signed checkpoints catch full DB rewrites.
+
+    Copies audit events into memory, alters the earliest event, recomputes every
+    SHA-256 link in the chain so the hash chain alone looks internally VALID,
+    and checks the rewritten head against a real ML-DSA-65 signed checkpoint.
+    Does NOT mutate the database.
+    """
+    entries = AuditLog.query.order_by(AuditLog.id.asc()).all()
+    if not entries:
+        raise ValueError("Cannot simulate rewrite on an empty audit trail.")
+
+    if checkpoint_id:
+        checkpoint = AuditCheckpoint.query.filter_by(checkpoint_id=checkpoint_id).first()
+    else:
+        checkpoint = AuditCheckpoint.query.order_by(AuditCheckpoint.id.desc()).first()
+
+    if not checkpoint:
+        raise ValueError("Create at least one signed ML-DSA-65 checkpoint before running the rewrite simulation.")
+
+    # Clone in memory and mutate the earliest event covered by the checkpoint
+    mutated_chain_prev = GENESIS_PREV_HASH
+    rewritten_anchor_hash = None
+    target_event_id = entries[0].event_id
+    for idx, entry in enumerate(entries):
+        details = json.loads(entry.event_details)
+        if idx == 0:
+            details["_simulated_attacker_edit"] = "UNAUTHORIZED_HISTORY_REWRITE"
+        details_canonical = canonicalize_json(details)
+        recomputed_hash = _compute_event_hash(
+            event_id=entry.event_id,
+            registry_id=entry.registry_id,
+            event_type=entry.event_type,
+            timestamp_iso=entry.timestamp_iso,
+            previous_event_hash=mutated_chain_prev,
+            details_canonical=details_canonical,
+        )
+        if entry.event_id == checkpoint.chain_head_event_id:
+            rewritten_anchor_hash = recomputed_hash
+        mutated_chain_prev = recomputed_hash
+
+    chain_links_look_valid = True  # Every hash link was recalculated cleanly
+    caught_by_checkpoint = rewritten_anchor_hash != checkpoint.chain_head_hash
+
+    return {
+        "sandbox_only": True,
+        "database_altered": False,
+        "checkpoint_id": checkpoint.checkpoint_id,
+        "mutated_event_id": target_event_id,
+        "hash_chain_alone_detects_rewrite": not chain_links_look_valid,
+        "checkpoint_detects_rewrite": caught_by_checkpoint,
+        "original_signed_head_hash": checkpoint.chain_head_hash,
+        "rewritten_head_hash": rewritten_anchor_hash,
+        "verdict": "CAUGHT_BY_MLDSA65_CHECKPOINT" if caught_by_checkpoint else "NOT_COVERED",
+        "explanation": (
+            "Attacker modified the earliest audit event and recomputed every SHA-256 link so the "
+            "chain looked internally consistent. Comparing the rewritten head hash against the "
+            "externally retained ML-DSA-65 signed checkpoint immediately exposes the forgery."
         ),
     }

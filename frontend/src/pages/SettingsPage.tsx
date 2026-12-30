@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Settings, Sparkles } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Settings, Shield, Sparkles } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
-import { api } from "../services/api";
+import { api, setStoredRoleToken } from "../services/api";
 
 export const SettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof api.getSettings>> | null>(null);
+  const [roleState, setRoleState] = useState<Awaited<ReturnType<typeof api.getAuthRoles>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [seedMsg, setSeedMsg] = useState<string | null>(null);
@@ -15,7 +16,9 @@ export const SettingsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      setSettings(await api.getSettings());
+      const [s, r] = await Promise.all([api.getSettings(), api.getAuthRoles()]);
+      setSettings(s);
+      setRoleState(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load settings.");
     } finally {
@@ -120,6 +123,74 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Governance Role (RBAC) Session Switcher */}
+      {roleState && (
+        <div className="panel p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-blue-600" />
+              <h3 className="text-sm font-semibold text-slate-900">
+                Governance Role Session (RBAC Demo)
+              </h3>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
+                roleState.auth_enforced
+                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : "bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+            >
+              {roleState.auth_enforced ? "ENFORCED (QS_AUTH_ENFORCED=true)" : "OPEN PROTOTYPE MODE"}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500">
+            Issue an HMAC-SHA256 signed role token stored locally in your browser. Enable strict
+            server enforcement anytime by launching Flask with{" "}
+            <code>QS_AUTH_ENFORCED=true</code>.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {roleState.roles.map((r) => {
+              const active = roleState.current_actor?.role === r.role;
+              return (
+                <button
+                  key={r.role}
+                  type="button"
+                  onClick={async () => {
+                    const session = await api.createAuthSession(r.role, `Demo ${r.role}`);
+                    setStoredRoleToken(session.token);
+                    setSeedMsg(`Active role token switched to ${session.role}.`);
+                    await load();
+                  }}
+                  className={`text-left p-3 rounded-md border text-xs transition-colors ${
+                    active
+                      ? "border-blue-500 bg-blue-50"
+                      : "border-slate-200 bg-white hover:border-blue-300"
+                  }`}
+                >
+                  <p className="font-mono font-bold text-slate-900">
+                    {r.role} {active && "(Active)"}
+                  </p>
+                  <p className="text-slate-600 mt-1">{r.description}</p>
+                </button>
+              );
+            })}
+          </div>
+          {roleState.current_actor && (
+            <button
+              type="button"
+              onClick={async () => {
+                setStoredRoleToken(null);
+                setSeedMsg("Role token cleared.");
+                await load();
+              }}
+              className="btn-secondary text-xs"
+            >
+              Clear Active Role Token
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Demo Data Utility */}
       <div className="panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -4,7 +4,13 @@ import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStat
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { api } from "../services/api";
-import type { AuditChainIntegrity, AuditCheckpoint, AuditEvent, Pagination } from "../types/registry";
+import type {
+  AuditChainIntegrity,
+  AuditCheckpoint,
+  AuditEvent,
+  Pagination,
+  RewriteSimulationReport,
+} from "../types/registry";
 import { downloadJsonFile, formatDateTime } from "../utils/format";
 
 export const AuditTrailPage: React.FC = () => {
@@ -36,6 +42,8 @@ export const AuditTrailPage: React.FC = () => {
     head_matches_database: boolean;
   } | null>(null);
   const [externalError, setExternalError] = useState<string | null>(null);
+  const [simulatingRewrite, setSimulatingRewrite] = useState(false);
+  const [rewriteSim, setRewriteSim] = useState<RewriteSimulationReport | null>(null);
 
   const load = async (page = 1) => {
     setLoading(true);
@@ -104,16 +112,73 @@ export const AuditTrailPage: React.FC = () => {
             Hash-linked SHA-256 event log with ML-DSA-65 signed chain-head checkpoints.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleCreateCheckpoint}
-          disabled={checkpointing || !integrity || integrity.total_events === 0}
-          className="btn-primary shrink-0 text-xs"
-        >
-          <ShieldCheck className="h-4 w-4" />
-          {checkpointing ? "Signing Head..." : "Create Signed Checkpoint"}
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              setSimulatingRewrite(true);
+              setError(null);
+              try {
+                const res = await api.simulateAuditRewrite();
+                setRewriteSim(res);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Rewrite simulation failed.");
+              } finally {
+                setSimulatingRewrite(false);
+              }
+            }}
+            disabled={simulatingRewrite || checkpoints.length === 0}
+            className="btn-danger text-xs"
+            title="Simulates full DB history rewrite in memory without altering SQLite"
+          >
+            <ShieldAlert className="h-4 w-4" />
+            {simulatingRewrite ? "Simulating..." : "Simulate DB Rewrite Attack"}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateCheckpoint}
+            disabled={checkpointing || !integrity || integrity.total_events === 0}
+            className="btn-primary text-xs"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {checkpointing ? "Signing Head..." : "Create Signed Checkpoint"}
+          </button>
+        </div>
       </div>
+
+      {rewriteSim && (
+        <div className="panel border-amber-300 bg-amber-50/50 p-5 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-bold text-amber-950 text-sm">
+              Sandbox Attack Result: {rewriteSim.verdict}
+            </p>
+            <span className="rounded bg-white border border-amber-200 px-2 py-0.5 font-medium text-slate-700">
+              Main DB Altered: {rewriteSim.database_altered ? "YES" : "NO (In-Memory Clone)"}
+            </span>
+          </div>
+          <p className="text-amber-900 leading-relaxed">{rewriteSim.explanation}</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            <div className="p-2.5 rounded bg-white border border-amber-200">
+              <p className="text-slate-500">Original Signed Checkpoint Head</p>
+              <HashDisplay value={rewriteSim.original_signed_head_hash} full />
+            </div>
+            <div className="p-2.5 rounded bg-white border border-red-200">
+              <p className="text-slate-500">Rewritten Chain Head (Forged)</p>
+              <HashDisplay value={rewriteSim.rewritten_head_hash} full />
+            </div>
+          </div>
+          <p className="font-semibold text-slate-800">
+            Hash Chain Alone Detects:{" "}
+            <span className="text-red-700">
+              {rewriteSim.hash_chain_alone_detects_rewrite ? "YES" : "NO (Bypassed by full rewrite)"}
+            </span>{" "}
+            • ML-DSA-65 Checkpoint Detects:{" "}
+            <span className="text-emerald-700">
+              {rewriteSim.checkpoint_detects_rewrite ? "YES (Caught!)" : "NO"}
+            </span>
+          </p>
+        </div>
+      )}
 
       {/* Integrity Banner */}
       {integrity && (

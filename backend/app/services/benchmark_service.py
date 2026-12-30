@@ -209,6 +209,52 @@ def _bench_mldsa65(iterations: int) -> dict:
     }
 
 
+def _bench_hybrid_ed25519_mldsa65(iterations: int) -> dict:
+    keygen_ms, sign_ms, verify_ms = [], [], []
+    w_ed = ed25519.Ed25519PrivateKey.generate()
+    w_pq = mldsa.MLDSA65PrivateKey.generate()
+    wsig_ed = w_ed.sign(SAMPLE_MESSAGE)
+    wsig_pq = w_pq.sign(SAMPLE_MESSAGE, context=PQC_CONTEXT)
+    w_ed.public_key().verify(wsig_ed, SAMPLE_MESSAGE)
+    w_pq.public_key().verify(wsig_pq, SAMPLE_MESSAGE, context=PQC_CONTEXT)
+
+    for _ in range(iterations):
+        t0 = time.perf_counter()
+        _ = ed25519.Ed25519PrivateKey.generate()
+        _ = mldsa.MLDSA65PrivateKey.generate()
+        keygen_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    pk_ed = w_ed.public_key()
+    pk_pq = w_pq.public_key()
+    sig_ed = b""
+    sig_pq = b""
+    for _ in range(iterations):
+        t0 = time.perf_counter()
+        sig_ed = w_ed.sign(SAMPLE_MESSAGE)
+        sig_pq = w_pq.sign(SAMPLE_MESSAGE, context=PQC_CONTEXT)
+        sign_ms.append((time.perf_counter() - t0) * 1000.0)
+
+        t0 = time.perf_counter()
+        pk_ed.verify(sig_ed, SAMPLE_MESSAGE)
+        pk_pq.verify(sig_pq, SAMPLE_MESSAGE, context=PQC_CONTEXT)
+        verify_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    return {
+        "algorithm": "Hybrid (Ed25519 + ML-DSA-65)",
+        "family": "Dual Classical + Lattice",
+        "quantum_resistant": True,
+        "nist_category": "Hybrid Level 3",
+        "keygen_iterations": iterations,
+        "sign_verify_iterations": iterations,
+        "keygen": _summarize(keygen_ms),
+        "sign": _summarize(sign_ms),
+        "verify": _summarize(verify_ms),
+        "public_key_bytes": len(pk_ed.public_bytes_raw()) + len(pk_pq.public_bytes_raw()),
+        "private_key_bytes": len(w_ed.private_bytes_raw()) + len(w_pq.private_bytes_raw()),
+        "signature_bytes": len(sig_ed) + len(sig_pq),
+    }
+
+
 def run_benchmarks(iterations: int = 20) -> dict:
     """Execute live comparative benchmarks and return measured timings + environment details."""
     iters = max(5, min(int(iterations), 100))
@@ -219,6 +265,7 @@ def run_benchmarks(iterations: int = 20) -> dict:
         _bench_ecdsa_p256(iters),
         _bench_ed25519(iters),
         _bench_mldsa65(iters),
+        _bench_hybrid_ed25519_mldsa65(iters),
     ]
 
     total_elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)

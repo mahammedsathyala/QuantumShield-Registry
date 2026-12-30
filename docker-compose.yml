@@ -1,0 +1,18 @@
+services:
+  quantumshield:
+    build: .
+    container_name: quantumshield-registry
+    ports:
+      - "5000:5000"
+    environment:
+      QS_ENV: prototype-development
+      QS_SECRET_KEY: ${QS_SECRET_KEY:-change-me-in-production}
+      QS_KEYSTORE_PASSPHRASE: ${QS_KEYSTORE_PASSPHRASE:-change-me-in-production}
+      QS_FRONTEND_URL: ${QS_FRONTEND_URL:-http://localhost:5000}
+      QS_SIGNING_MODE: ${QS_SIGNING_MODE:-mldsa65}
+      QS_AUTH_ENFORCED: ${QS_AUTH_ENFORCED:-false}
+    volumes:
+      - qs_instance:/app/backend/instance
+
+volumes:
+  qs_instance:

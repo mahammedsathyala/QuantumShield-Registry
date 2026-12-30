@@ -7,9 +7,11 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
+from sqlalchemy import text
 from werkzeug.exceptions import HTTPException
 
 from app.config import Config
+from app.crypto.hybrid_service import LocalEd25519KeyStore
 from app.crypto.key_store import LocalMLDSAKeyStore
 from app.extensions import db
 from app.routes import (
@@ -22,6 +24,23 @@ from app.routes import (
 )
 from app.services.registry_service import ensure_active_public_key
 from app.utils.validators import ValidationError
+
+
+def _ensure_sqlite_columns() -> None:
+    """Safely add newly introduced nullable columns on existing prototype SQLite DBs."""
+    if not str(db.engine.url).startswith("sqlite"):
+        return
+    with db.engine.begin() as conn:
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(digital_signatures)")).fetchall()}
+        migrations = {
+            "signing_mode": "ALTER TABLE digital_signatures ADD COLUMN signing_mode VARCHAR(20) DEFAULT 'ML-DSA-65'",
+            "classical_algorithm": "ALTER TABLE digital_signatures ADD COLUMN classical_algorithm VARCHAR(32)",
+            "classical_public_key_b64": "ALTER TABLE digital_signatures ADD COLUMN classical_public_key_b64 TEXT",
+            "classical_signature_b64": "ALTER TABLE digital_signatures ADD COLUMN classical_signature_b64 TEXT",
+        }
+        for col_name, ddl in migrations.items():
+            if col_name not in cols:
+                conn.execute(text(ddl))
 
 
 def create_app(config_class: type[Config] = Config) -> Flask:
@@ -40,12 +59,18 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
     db.init_app(app)
 
-    # Initialize local encrypted ML-DSA-65 keystore
+    # Initialize local encrypted ML-DSA-65 keystore & optional Ed25519 hybrid companion keystore
     keystore = LocalMLDSAKeyStore(
         keystore_path=app.config["KEYSTORE_PATH"],
         passphrase=app.config.get("KEYSTORE_PASSPHRASE"),
     )
     app.extensions["keystore"] = keystore
+
+    ed25519_keystore = LocalEd25519KeyStore(
+        keystore_path=app.config["ED25519_KEYSTORE_PATH"],
+        passphrase=app.config.get("KEYSTORE_PASSPHRASE"),
+    )
+    app.extensions["ed25519_keystore"] = ed25519_keystore
 
     # Register blueprints
     app.register_blueprint(system_bp)
@@ -184,6 +209,7 @@ npm run dev</pre>
 
     with app.app_context():
         db.create_all()
+        _ensure_sqlite_columns()
         ensure_active_public_key()
 
     return app

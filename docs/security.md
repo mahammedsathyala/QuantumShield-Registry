@@ -22,9 +22,14 @@
 - **Mitigation Demonstrated:** The application signs chain-head checkpoints with ML-DSA-65 and allows exporting them as JSON for independent external storage (append-only witness, offline archive, or immutable ledger). `POST /api/audit/checkpoint/verify` detects full-history rewrites against an externally retained checkpoint.
 
 ## 4. Additional Security Controls
-- Strict server-side input validation and length limits on all endpoints.
+- Strict server-side input validation and length limits on all endpoints (including ISO `YYYY-MM-DD` date filters).
 - SQL injection protection via SQLAlchemy parameterized queries.
-- Restrictive CORS origins configured via `QS_CORS_ORIGINS`.
+- Restrictive CORS origins configured via `QS_CORS_ORIGINS`; QR `?origin=` parameter is allowlisted against `CORS_ORIGINS`.
+- Ephemeral dev `SECRET_KEY` when unset in dev; startup fails fast when `QS_ENV=production` without `QS_SECRET_KEY`.
+- Key lifecycle controls: ML-DSA-65 rotation archives encrypted previous envelopes (`RETIRED` keys remain verifiable for historical records); `REVOKED` keys immediately fail verification.
+- Optional Hybrid mode (`Ed25519 + ML-DSA-65`): both classical and post-quantum signatures must verify for a hybrid record to pass.
+- Optional HMAC-signed RBAC (`QS_AUTH_ENFORCED=true`) separating `REGISTRAR`, `AUDITOR`, and `CITIZEN` permissions.
+- Audit verification validates **all** historical checkpoints, requires explicit `public_key_id`, and checks anchored `event_count`.
 - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`).
 - QR codes contain only the public verification URL (`/verify/{registry_id}`) — no private keys or owner personal data.
 
@@ -32,4 +37,4 @@
 - This is a **hackathon prototype** using synthetic/demo data only — not integrated with any government land database.
 - Cryptographic verification proves data integrity since signing time; it does **not** constitute legal land ownership validation.
 - No algorithm is unconditionally "quantum-proof"; ML-DSA-65 mitigates currently known quantum attacks (e.g., Shor's algorithm) based on standardized lattice hardness assumptions.
-- Authentication/RBAC, multi-authority co-signing, TLS termination, rate limiting, and backups are out of scope for this prototype.
+- `QS_AUTH_ENFORCED` defaults to `false` for frictionless hackathon evaluation; production deployments must enforce RBAC, TLS termination, rate limiting, external KMS/HSM, and automated backups.

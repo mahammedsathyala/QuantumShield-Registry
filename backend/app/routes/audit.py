@@ -6,10 +6,12 @@ from flask import Blueprint, jsonify, request
 
 from app.audit.audit_service import (
     create_signed_checkpoint,
+    simulate_full_history_rewrite,
     verify_audit_chain,
     verify_external_checkpoint_payload,
 )
 from app.models.models import AuditCheckpoint, AuditLog
+from app.utils.auth import require_roles
 
 audit_bp = Blueprint("audit", __name__, url_prefix="/api/audit")
 
@@ -33,7 +35,8 @@ def list_audit_events():
         return jsonify({"error": "Pagination parameters must be integers."}), 400
 
     pagination = query.order_by(AuditLog.id.desc()).paginate(page=page, per_page=per_page, error_out=False)
-    chain_integrity = verify_audit_chain()
+    include_integrity = request.args.get("include_integrity", "true").lower() != "false"
+    chain_integrity = verify_audit_chain() if include_integrity else None
     checkpoints = [cp.to_dict() for cp in AuditCheckpoint.query.order_by(AuditCheckpoint.id.desc()).limit(10).all()]
 
     event_types = [
@@ -68,6 +71,7 @@ def verify_chain():
 
 
 @audit_bp.post("/checkpoint")
+@require_roles("AUDITOR", "REGISTRAR")
 def create_checkpoint():
     try:
         cp = create_signed_checkpoint()
@@ -83,3 +87,15 @@ def verify_external_checkpoint():
         return jsonify({"error": "Provide a valid checkpoint JSON object."}), 400
     result = verify_external_checkpoint_payload(payload)
     return jsonify(result), 200 if result.get("valid") else 400
+
+
+@audit_bp.post("/simulate-rewrite")
+@require_roles("AUDITOR", "REGISTRAR")
+def simulate_rewrite():
+    payload = request.get_json(silent=True) or {}
+    checkpoint_id = payload.get("checkpoint_id")
+    try:
+        result = simulate_full_history_rewrite(checkpoint_id=str(checkpoint_id).strip() if checkpoint_id else None)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(result), 200

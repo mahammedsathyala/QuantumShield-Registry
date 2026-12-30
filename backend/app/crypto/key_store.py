@@ -160,3 +160,61 @@ class LocalMLDSAKeyStore:
         assert self._cached_seed is not None
         signature = sign_message(self._cached_seed, message, context=context)
         return key_id, signature
+
+    def rotate_key(self) -> tuple[str | None, str, MLDSAKeyPairInfo]:
+        """Generate and activate a new ML-DSA-65 keypair, archiving the old envelope.
+
+        Returns (old_key_id, new_key_id, new_public_info).
+        """
+        old_key_id = None
+        passphrase, source = _load_or_create_master_passphrase(self.keys_dir, self.env_passphrase)
+        self._passphrase_source = source
+
+        if self.keystore_path.exists():
+            try:
+                old_key_id, _ = self.ensure_initialized()
+            except Exception:
+                old_key_id = None
+            archive_dir = self.keys_dir / "archive"
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            archive_name = f"{old_key_id or 'previous'}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}.json"
+            (archive_dir / archive_name).write_text(
+                self.keystore_path.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+
+        seed, pub_info = generate_keypair()
+        key_id = f"QS-MLDSA65-{pub_info.fingerprint_sha256[:12].upper()}"
+        salt = secrets.token_bytes(16)
+        nonce = secrets.token_bytes(12)
+        aad = f"{key_id}|{ALGORITHM_NAME}|{STANDARD_NAME}".encode("utf-8")
+
+        aes_key = _derive_aes_key(passphrase, salt)
+        ciphertext = AESGCM(aes_key).encrypt(nonce, seed, aad)
+
+        envelope = {
+            "version": 1,
+            "key_id": key_id,
+            "algorithm": ALGORITHM_NAME,
+            "standard": STANDARD_NAME,
+            "public_key_fingerprint_sha256": pub_info.fingerprint_sha256,
+            "cipher": "AES-256-GCM",
+            "kdf": "scrypt(n=16384,r=8,p=1)",
+            "kdf_salt_b64": base64.b64encode(salt).decode("ascii"),
+            "aes_gcm_nonce_b64": base64.b64encode(nonce).decode("ascii"),
+            "encrypted_seed_b64": base64.b64encode(ciphertext).decode("ascii"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "rotated_from_key_id": old_key_id,
+            "warning": "Local development keystore only. Never commit or expose private material.",
+        }
+
+        self.keys_dir.mkdir(parents=True, exist_ok=True)
+        self.keystore_path.write_text(json.dumps(envelope, indent=2), encoding="utf-8")
+        try:
+            os.chmod(self.keystore_path, 0o600)
+        except OSError:
+            pass
+
+        self._cached_seed = seed
+        self._cached_key_id = key_id
+        self._cached_public_info = pub_info
+        return old_key_id, key_id, pub_info

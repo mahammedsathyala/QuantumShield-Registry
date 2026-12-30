@@ -167,23 +167,37 @@ class DigitalSignature(db.Model):
     signature_b64 = db.Column(db.Text, nullable=False)
     signature_size_bytes = db.Column(db.Integer, nullable=False)
     context_label = db.Column(db.String(64), nullable=False)
+    signing_mode = db.Column(db.String(20), nullable=True, default="ML-DSA-65")  # ML-DSA-65 | HYBRID
+    classical_algorithm = db.Column(db.String(32), nullable=True)  # Ed25519 when HYBRID
+    classical_public_key_b64 = db.Column(db.Text, nullable=True)
+    classical_signature_b64 = db.Column(db.Text, nullable=True)
     signed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
     record = db.relationship("LandRecord", back_populates="signatures")
     public_key = db.relationship("PublicKey", back_populates="signatures")
 
     def to_dict(self) -> dict:
+        mode = self.signing_mode or "ML-DSA-65"
+        classical_sig_bytes = None
+        if self.classical_signature_b64:
+            import base64
+
+            classical_sig_bytes = len(base64.b64decode(self.classical_signature_b64))
         return {
             "id": self.id,
             "version": self.version,
             "algorithm": self.algorithm,
             "standard": self.standard,
+            "signing_mode": mode,
             "signed_hash_sha256": self.signed_hash_sha256,
             "signature_preview": f"{self.signature_b64[:48]}...{self.signature_b64[-24:]}",
             "signature_size_bytes": self.signature_size_bytes,
             "context_label": self.context_label,
             "public_key_id": self.public_key.key_id if self.public_key else None,
+            "public_key_status": self.public_key.status if self.public_key else None,
             "public_key_fingerprint": self.public_key.fingerprint_sha256 if self.public_key else None,
+            "classical_algorithm": self.classical_algorithm,
+            "classical_signature_size_bytes": classical_sig_bytes,
             "signed_at": self.signed_at.isoformat() if self.signed_at else None,
         }
 

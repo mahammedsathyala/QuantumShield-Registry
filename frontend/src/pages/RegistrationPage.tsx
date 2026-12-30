@@ -34,6 +34,7 @@ const INITIAL_FORM = {
 
 export const RegistrationPage: React.FC = () => {
   const [form, setForm] = useState(INITIAL_FORM);
+  const [signingMode, setSigningMode] = useState<"mldsa65" | "hybrid">("mldsa65");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -78,7 +79,11 @@ export const RegistrationPage: React.FC = () => {
     setFieldErrors({});
 
     try {
-      const res = await api.createRecord({ ...form, is_demo_data: true });
+      const res = await api.createRecord({
+        ...form,
+        is_demo_data: true,
+        signing_mode: signingMode,
+      });
       setCreatedRecord(res.record);
       setForm(INITIAL_FORM);
     } catch (err) {
@@ -357,15 +362,50 @@ export const RegistrationPage: React.FC = () => {
             {fieldError("additional_notes")}
           </div>
 
-          <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
-              Upon submission, the backend computes canonical SHA-256 and generates a 3,309-byte
-              ML-DSA-65 (FIPS 204) signature.
-            </p>
-            <button type="submit" disabled={submitting} className="btn-primary">
-              <FilePlus2 className="h-4 w-4" />
-              {submitting ? "Hashing & Signing..." : "Register & Sign Record"}
-            </button>
+          <div className="pt-3 border-t border-slate-200 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-slate-700">Cryptographic Signing Mode</p>
+                <p className="text-[11px] text-slate-500">
+                  Pure FIPS 204 ML-DSA-65 or Dual Hybrid (Ed25519 + ML-DSA-65) migration mode.
+                </p>
+              </div>
+              <div className="inline-flex rounded-md border border-slate-300 bg-slate-50 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSigningMode("mldsa65")}
+                  className={`px-3 py-1.5 rounded font-medium transition-colors ${
+                    signingMode === "mldsa65"
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  ML-DSA-65 (PQC)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSigningMode("hybrid")}
+                  className={`px-3 py-1.5 rounded font-medium transition-colors ${
+                    signingMode === "hybrid"
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Hybrid (Ed25519 + ML-DSA-65)
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                {signingMode === "hybrid"
+                  ? "Signs canonical SHA-256 payload with both Ed25519 (64B) and ML-DSA-65 (3,309B)."
+                  : "Signs canonical SHA-256 payload with a 3,309-byte ML-DSA-65 (FIPS 204) signature."}
+              </p>
+              <button type="submit" disabled={submitting} className="btn-primary">
+                <FilePlus2 className="h-4 w-4" />
+                {submitting ? "Hashing & Signing..." : "Register & Sign Record"}
+              </button>
+            </div>
           </div>
         </div>
       </form>

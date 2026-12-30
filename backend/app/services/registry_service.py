@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.audit.audit_service import log_audit_event
 from app.crypto.canonicalize import compute_record_integrity_bundle
+from app.crypto.hybrid_service import CLASSICAL_ALGORITHM_NAME, verify_ed25519_signature
 from app.crypto.mldsa_service import (
     ALGORITHM_NAME,
     STANDARD_NAME,
@@ -62,18 +63,98 @@ def generate_registry_id(year: int | None = None) -> str:
     raise RuntimeError("Unable to generate a unique Registry ID after 25 attempts.")
 
 
+def rotate_active_signing_key(reason: str = "Scheduled key rotation") -> dict:
+    """Rotate the active ML-DSA-65 signing key, retiring the previous key in SQLite."""
+    keystore = current_app.extensions["keystore"]
+    old_key_id, new_key_id, pub_info = keystore.rotate_key()
+
+    if old_key_id:
+        old_pk = PublicKey.query.filter_by(key_id=old_key_id).first()
+        if old_pk and old_pk.status == "ACTIVE":
+            old_pk.status = "RETIRED"
+
+    new_pk = PublicKey.query.filter_by(key_id=new_key_id).first()
+    if not new_pk:
+        new_pk = PublicKey(
+            key_id=new_key_id,
+            algorithm=pub_info.algorithm,
+            standard=pub_info.standard,
+            public_key_b64=pub_info.public_key_b64,
+            fingerprint_sha256=pub_info.fingerprint_sha256,
+            key_size_bytes=pub_info.key_size_bytes,
+            status="ACTIVE",
+            purpose="LAND_RECORD_SIGNING",
+        )
+        db.session.add(new_pk)
+    else:
+        new_pk.status = "ACTIVE"
+
+    log_audit_event(
+        event_type="KEY_ROTATED",
+        registry_id=None,
+        event_details={
+            "previous_key_id": old_key_id,
+            "new_key_id": new_key_id,
+            "new_key_fingerprint": pub_info.fingerprint_sha256,
+            "reason": (reason or "Scheduled key rotation")[:200],
+            "algorithm": pub_info.algorithm,
+        },
+        commit=False,
+    )
+    db.session.commit()
+    return {
+        "previous_key_id": old_key_id,
+        "active_key": new_pk.to_dict(),
+        "reason": reason or "Scheduled key rotation",
+    }
+
+
+def update_public_key_status(key_id: str, new_status: str, reason: str = "") -> dict:
+    """Update status of a non-active public key (RETIRED or REVOKED)."""
+    normalized = new_status.strip().upper()
+    if normalized not in {"RETIRED", "REVOKED"}:
+        raise ValueError("Allowed status transitions are RETIRED or REVOKED.")
+
+    pk = PublicKey.query.filter_by(key_id=key_id).first()
+    if not pk:
+        raise LookupError(f"Public key '{key_id}' not found.")
+    if pk.status == "ACTIVE":
+        raise ValueError("Cannot retire or revoke the ACTIVE key directly. Rotate the key first.")
+
+    old_status = pk.status
+    pk.status = normalized
+    log_audit_event(
+        event_type="KEY_STATUS_UPDATED",
+        registry_id=None,
+        event_details={
+            "key_id": key_id,
+            "previous_status": old_status,
+            "new_status": normalized,
+            "reason": (reason or "Manual key lifecycle update")[:200],
+        },
+        commit=False,
+    )
+    db.session.commit()
+    return pk.to_dict()
+
+
 def register_land_record(
     cleaned_data: dict,
     registry_id: str | None = None,
     is_demo_data: bool = False,
+    signing_mode: str | None = None,
 ) -> dict:
-    """Atomically register, canonicalize, hash (SHA-256), sign (ML-DSA-65), and audit a record."""
+    """Atomically register, canonicalize, hash (SHA-256), sign (ML-DSA-65 or Hybrid), and audit a record."""
     if registry_id:
         if LandRecord.query.filter_by(registry_id=registry_id).first():
             raise ValueError(f"Registry ID '{registry_id}' already exists.")
         reg_id = registry_id
     else:
         reg_id = generate_registry_id()
+
+    mode_raw = (signing_mode or current_app.config.get("DEFAULT_SIGNING_MODE", "mldsa65")).strip().lower()
+    use_hybrid = mode_raw in {"hybrid", "ed25519+ml-dsa-65", "ed25519+mldsa65"}
+    stored_mode = "HYBRID" if use_hybrid else "ML-DSA-65"
 
     pub_key = ensure_active_public_key()
     keystore = current_app.extensions["keystore"]
@@ -107,9 +188,20 @@ def register_land_record(
     record.sha256_hash = sha256_digest
 
     # Sign canonical UTF-8 payload using ML-DSA-65 (FIPS 204)
-    key_id, sig_bytes = keystore.sign(canonical_str.encode("utf-8"), context=context)
+    canonical_bytes = canonical_str.encode("utf-8")
+    key_id, sig_bytes = keystore.sign(canonical_bytes, context=context)
     if key_id != pub_key.key_id:
         pub_key = ensure_active_public_key()
+
+    classical_algo = None
+    classical_pub_b64 = None
+    classical_sig_b64 = None
+    if use_hybrid:
+        ed_keystore = current_app.extensions["ed25519_keystore"]
+        _, ed_pub_bytes, ed_sig_bytes = ed_keystore.sign(canonical_bytes)
+        classical_algo = CLASSICAL_ALGORITHM_NAME
+        classical_pub_b64 = base64.b64encode(ed_pub_bytes).decode("ascii")
+        classical_sig_b64 = base64.b64encode(ed_sig_bytes).decode("ascii")
 
     try:
         record.signature_status = "SIGNED"
@@ -127,6 +219,10 @@ def register_land_record(
             signature_b64=base64.b64encode(sig_bytes).decode("ascii"),
             signature_size_bytes=len(sig_bytes),
             context_label=context.decode("utf-8"),
+            signing_mode=stored_mode,
+            classical_algorithm=classical_algo,
+            classical_public_key_b64=classical_pub_b64,
+            classical_signature_b64=classical_sig_b64,
         )
         db.session.add(signature)
         db.session.flush()
@@ -150,6 +246,7 @@ def register_land_record(
                 "survey_number": record.survey_number,
                 "version": 1,
                 "sha256_hash": sha256_digest,
+                "signing_mode": stored_mode,
                 "is_demo_data": is_demo_data,
             },
             commit=False,
@@ -158,7 +255,8 @@ def register_land_record(
             event_type="RECORD_SIGNED",
             registry_id=record.registry_id,
             event_details={
-                "algorithm": ALGORITHM_NAME,
+                "algorithm": f"{classical_algo}+{ALGORITHM_NAME}" if use_hybrid else ALGORITHM_NAME,
+                "signing_mode": stored_mode,
                 "standard": STANDARD_NAME,
                 "public_key_id": pub_key.key_id,
                 "signature_size_bytes": len(sig_bytes),
@@ -323,8 +421,11 @@ def verify_land_record(registry_id: str, source: str = "API") -> tuple[dict, int
     )
 
     signature_valid = False
+    classical_signature_valid: bool | None = None
     failure_reasons: list[str] = []
     pub_key_info = None
+    public_key_status = None
+    signing_mode = "ML-DSA-65"
     sig_context = current_app.config["SIGNATURE_CONTEXT"]
 
     if not hash_match:
@@ -337,6 +438,12 @@ def verify_land_record(registry_id: str, source: str = "API") -> tuple[dict, int
     else:
         pub_key = sig_row.public_key
         pub_key_info = pub_key.to_dict()
+        public_key_status = pub_key.status
+        signing_mode = sig_row.signing_mode or "ML-DSA-65"
+        if pub_key.status == "REVOKED":
+            failure_reasons.append(
+                f"Signing public key '{pub_key.key_id}' has been REVOKED and is no longer trusted."
+            )
         if sig_row.signed_hash_sha256 != original_hash:
             failure_reasons.append("Stored signature metadata hash does not match stored record hash.")
         try:
@@ -353,13 +460,30 @@ def verify_land_record(registry_id: str, source: str = "API") -> tuple[dict, int
                 failure_reasons.append(
                     "ML-DSA-65 (FIPS 204) cryptographic signature verification failed."
                 )
+
+            if signing_mode == "HYBRID":
+                ed_pk_bytes = base64.b64decode(sig_row.classical_public_key_b64 or "")
+                ed_sig_bytes = base64.b64decode(sig_row.classical_signature_b64 or "")
+                classical_signature_valid = verify_ed25519_signature(
+                    ed_pk_bytes, ed_sig_bytes, recomputed_canonical.encode("utf-8")
+                )
+                if not classical_signature_valid:
+                    failure_reasons.append(
+                        "Hybrid companion Ed25519 signature verification failed."
+                    )
         except Exception:
             signature_valid = False
+            if signing_mode == "HYBRID":
+                classical_signature_valid = False
             failure_reasons.append("Malformed public key or signature encoding.")
 
+    key_not_revoked = public_key_status != "REVOKED"
+    hybrid_ok = (classical_signature_valid is True) if signing_mode == "HYBRID" else True
     is_valid = (
         hash_match
         and signature_valid
+        and hybrid_ok
+        and key_not_revoked
         and sig_row is not None
         and sig_row.signed_hash_sha256 == original_hash
     )
@@ -417,7 +541,16 @@ def verify_land_record(registry_id: str, source: str = "API") -> tuple[dict, int
         "signature_verification_result": "VALID" if signature_valid else "INVALID",
         "algorithm": sig_row.algorithm if sig_row else ALGORITHM_NAME,
         "standard": sig_row.standard if sig_row else STANDARD_NAME,
+        "signing_mode": signing_mode,
+        "classical_algorithm": sig_row.classical_algorithm if sig_row else None,
+        "classical_signature_valid": classical_signature_valid,
         "public_key": pub_key_info,
+        "public_key_status": public_key_status,
+        "key_status_notice": (
+            "Signed with a RETIRED key (valid for historical integrity; new records use the rotated ACTIVE key)."
+            if public_key_status == "RETIRED"
+            else None
+        ),
         "signature_size_bytes": sig_row.signature_size_bytes if sig_row else None,
         "source": source,
         "failure_reason": reason_text,
@@ -562,3 +695,119 @@ def generate_qr_image_png(registry_id: str, verification_url: str) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def build_portable_proof_bundle(registry_id: str) -> dict:
+    """Export a self-contained verifiable proof bundle (zero secret material)."""
+    record = LandRecord.query.filter_by(registry_id=registry_id).first()
+    if not record:
+        raise LookupError(f"Record '{registry_id}' not found.")
+
+    sig_row = (
+        DigitalSignature.query.filter_by(record_id=record.id, version=record.current_version)
+        .order_by(DigitalSignature.id.desc())
+        .first()
+    )
+    if not sig_row or not sig_row.public_key:
+        raise ValueError("Record does not have an attached signature to export.")
+
+    pub_key = sig_row.public_key
+    bundle = {
+        "bundle_format": "quantumshield-proof-v1",
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "registry_id": record.registry_id,
+        "version": record.current_version,
+        "canonical_fields": record.canonical_fields(),
+        "canonical_payload": record.canonical_payload,
+        "sha256_hash": record.sha256_hash,
+        "signature": {
+            "signing_mode": sig_row.signing_mode or "ML-DSA-65",
+            "algorithm": sig_row.algorithm,
+            "standard": sig_row.standard,
+            "context_label": sig_row.context_label,
+            "signature_b64": sig_row.signature_b64,
+            "signature_size_bytes": sig_row.signature_size_bytes,
+            "signed_at": sig_row.signed_at.isoformat() if sig_row.signed_at else None,
+            "public_key_id": pub_key.key_id,
+            "public_key_status": pub_key.status,
+            "public_key_fingerprint_sha256": pub_key.fingerprint_sha256,
+            "public_key_b64": pub_key.public_key_b64,
+        },
+        "disclaimer": (
+            "Self-contained cryptographic proof bundle containing public verification material only. "
+            "Integrity verification confirms the payload matches the signature; it is not legal land title validation."
+        ),
+    }
+    if (sig_row.signing_mode or "ML-DSA-65") == "HYBRID" and sig_row.classical_signature_b64:
+        bundle["classical_signature"] = {
+            "algorithm": sig_row.classical_algorithm or CLASSICAL_ALGORITHM_NAME,
+            "public_key_b64": sig_row.classical_public_key_b64,
+            "signature_b64": sig_row.classical_signature_b64,
+        }
+    return bundle
+
+
+def verify_offline_proof_bundle(bundle: dict) -> dict:
+    """Statelessly verify a portable proof JSON bundle WITHOUT querying SQLite records."""
+    if not isinstance(bundle, dict):
+        return {"valid": False, "verdict": "INVALID_BUNDLE", "error": "Proof bundle must be a JSON object."}
+
+    fields = bundle.get("canonical_fields")
+    expected_hash = bundle.get("sha256_hash")
+    sig_info = bundle.get("signature")
+
+    if not isinstance(fields, dict) or not expected_hash or not isinstance(sig_info, dict):
+        return {
+            "valid": False,
+            "verdict": "INVALID_BUNDLE",
+            "error": "Proof bundle is missing required keys: canonical_fields, sha256_hash, or signature.",
+        }
+
+    recomputed_canonical, recomputed_hash = compute_record_integrity_bundle(fields)
+    hash_match = recomputed_hash == expected_hash
+
+    try:
+        pk_bytes = base64.b64decode(sig_info["public_key_b64"])
+        sig_bytes = base64.b64decode(sig_info["signature_b64"])
+        context_bytes = str(sig_info.get("context_label") or "QuantumShield-Registry-v1").encode("utf-8")
+    except Exception:
+        return {
+            "valid": False,
+            "verdict": "INVALID_ENCODING",
+            "error": "Malformed base64 encoding inside proof signature block.",
+        }
+
+    pqc_valid = verify_signature(pk_bytes, sig_bytes, recomputed_canonical.encode("utf-8"), context=context_bytes)
+
+    signing_mode = str(sig_info.get("signing_mode") or "ML-DSA-65")
+    classical_valid: bool | None = None
+    if signing_mode == "HYBRID":
+        classical_block = bundle.get("classical_signature")
+        if not isinstance(classical_block, dict):
+            classical_valid = False
+        else:
+            try:
+                ed_pk = base64.b64decode(classical_block["public_key_b64"])
+                ed_sig = base64.b64decode(classical_block["signature_b64"])
+                classical_valid = verify_ed25519_signature(ed_pk, ed_sig, recomputed_canonical.encode("utf-8"))
+            except Exception:
+                classical_valid = False
+
+    valid = hash_match and pqc_valid and (classical_valid is True if signing_mode == "HYBRID" else True)
+
+    return {
+        "valid": valid,
+        "verdict": "OFFLINE_VALID" if valid else "OFFLINE_INVALID",
+        "offline_stateless": True,
+        "registry_id": fields.get("registry_id") or bundle.get("registry_id"),
+        "version": fields.get("version") or bundle.get("version"),
+        "signing_mode": signing_mode,
+        "algorithm": sig_info.get("algorithm", ALGORITHM_NAME),
+        "public_key_id": sig_info.get("public_key_id"),
+        "original_hash": expected_hash,
+        "calculated_hash": recomputed_hash,
+        "hash_match": hash_match,
+        "pqc_signature_valid": pqc_valid,
+        "classical_signature_valid": classical_valid,
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+    }

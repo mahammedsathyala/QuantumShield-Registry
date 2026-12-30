@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Download, History, QrCode, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Download, FileJson, History, Printer, QrCode, ShieldCheck } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { api } from "../services/api";
 import type { LandRecord, RecordVersion, VerificationLog } from "../types/registry";
-import { formatDateTime } from "../utils/format";
+import { downloadJsonFile, formatDateTime } from "../utils/format";
 
 export const RecordDetailPage: React.FC = () => {
   const { registryId = "" } = useParams();
@@ -79,10 +79,31 @@ export const RecordDetailPage: React.FC = () => {
             </p>
           </div>
         </div>
-        <Link to={`/verify?id=${record.registry_id}`} className="btn-primary text-xs">
-          <ShieldCheck className="h-4 w-4" />
-          Run Live Verification
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const bundle = await api.exportProofBundle(record.registry_id);
+              downloadJsonFile(bundle, `${record.registry_id}-proof.json`);
+            }}
+            className="btn-secondary text-xs"
+          >
+            <FileJson className="h-4 w-4" />
+            Export Proof JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn-secondary text-xs print:hidden"
+          >
+            <Printer className="h-4 w-4" />
+            Print Certificate
+          </button>
+          <Link to={`/verify?id=${record.registry_id}`} className="btn-primary text-xs print:hidden">
+            <ShieldCheck className="h-4 w-4" />
+            Run Live Verification
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -166,6 +187,19 @@ export const RecordDetailPage: React.FC = () => {
                 <p>
                   <span className="text-slate-500">Public Key ID:</span>{" "}
                   <strong className="font-mono">{record.signature.public_key_id}</strong>
+                  {record.signature.public_key_status && (
+                    <span className="ml-2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                      {record.signature.public_key_status}
+                    </span>
+                  )}
+                </p>
+                <p>
+                  <span className="text-slate-500">Signing Mode:</span>{" "}
+                  <strong className="font-mono">
+                    {record.signature.signing_mode === "HYBRID"
+                      ? `HYBRID (${record.signature.classical_algorithm || "Ed25519"} + ${record.signature.algorithm})`
+                      : record.signature.algorithm}
+                  </strong>
                 </p>
                 <p>
                   <span className="text-slate-500">Context Label:</span>{" "}

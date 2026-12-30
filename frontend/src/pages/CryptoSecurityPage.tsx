@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, KeyRound, Lock, Play, ShieldCheck } from "lucide-react";
+import { CheckCircle2, KeyRound, Lock, Play, RefreshCw, ShieldCheck } from "lucide-react";
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { api } from "../services/api";
@@ -19,6 +19,8 @@ export const CryptoSecurityPage: React.FC = () => {
   );
   const [demoRes, setDemoRes] = useState<Awaited<ReturnType<typeof api.demoSignVerify>> | null>(null);
   const [runningDemo, setRunningDemo] = useState(false);
+  const [rotating, setRotating] = useState(false);
+  const [lifecycleMsg, setLifecycleMsg] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -183,6 +185,147 @@ export const CryptoSecurityPage: React.FC = () => {
           </pre>
         </div>
       )}
+
+      {/* Key Rotation & Lifecycle Management */}
+      <div className="panel overflow-hidden">
+        <div className="panel-header">
+          <div className="flex items-center gap-2">
+            <RefreshCw className="h-4 w-4 text-blue-600" />
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                ML-DSA-65 Key Rotation & Public Key Registry
+              </h3>
+              <p className="text-xs text-slate-500">
+                Old keys move to RETIRED so historical signatures keep verifying. Marking a key
+                REVOKED immediately rejects records signed by it.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={rotating}
+            onClick={async () => {
+              setRotating(true);
+              setLifecycleMsg(null);
+              try {
+                const res = await api.rotateSigningKey("Operator-initiated key rotation");
+                setLifecycleMsg(
+                  `Rotated ${res.previous_key_id || "none"} → ${res.active_key.key_id}`
+                );
+                await load();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Key rotation failed.");
+              } finally {
+                setRotating(false);
+              }
+            }}
+            className="btn-secondary text-xs shrink-0"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
+            {rotating ? "Rotating..." : "Rotate Active Key"}
+          </button>
+        </div>
+        {lifecycleMsg && (
+          <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800 font-medium">
+            {lifecycleMsg}
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-2.5 text-left font-semibold">Key ID</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Algorithm</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Status</th>
+                <th className="px-4 py-2.5 text-left font-semibold">Fingerprint</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Lifecycle Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {status.public_keys.map((pk) => (
+                <tr key={pk.key_id} className="hover:bg-slate-50">
+                  <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
+                    {pk.key_id}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-slate-600">{pk.algorithm}</td>
+                  <td className="px-4 py-2.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+                        pk.status === "ACTIVE"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : pk.status === "REVOKED"
+                          ? "bg-red-50 text-red-700 border-red-200"
+                          : "bg-slate-100 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {pk.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <HashDisplay value={pk.fingerprint_sha256} />
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    {pk.status === "ACTIVE" ? (
+                      <span className="text-[11px] text-slate-400">Current signer</span>
+                    ) : pk.status === "RETIRED" ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.updateKeyStatus(
+                              pk.key_id,
+                              "REVOKED",
+                              "Marked compromised from security console"
+                            );
+                            setLifecycleMsg(`Key ${pk.key_id} marked REVOKED.`);
+                            await load();
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Status update failed.");
+                          }
+                        }}
+                        className="text-red-600 hover:underline font-medium"
+                      >
+                        Mark Revoked
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.updateKeyStatus(
+                              pk.key_id,
+                              "RETIRED",
+                              "Restored to historical RETIRED verification state"
+                            );
+                            setLifecycleMsg(`Key ${pk.key_id} restored to RETIRED.`);
+                            await load();
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : "Status update failed.");
+                          }
+                        }}
+                        className="text-blue-600 hover:underline font-medium"
+                      >
+                        Restore Retired
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {status.hybrid_companion_key && (
+          <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="text-slate-600">
+              Hybrid Companion Key (<strong className="font-mono">Ed25519</strong>):{" "}
+              <strong className="font-mono text-slate-900">
+                {status.hybrid_companion_key.key_id}
+              </strong>
+            </span>
+            <HashDisplay value={status.hybrid_companion_key.fingerprint_sha256} />
+          </div>
+        )}
+      </div>
 
       {/* Interactive Demo */}
       <form onSubmit={handleInteractiveDemo} className="panel">

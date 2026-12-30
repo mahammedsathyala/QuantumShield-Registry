@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
-import { LoadingState } from "../components/FeedbackStates";
+import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { api } from "../services/api";
@@ -12,14 +12,37 @@ export const PublicVerifyPage: React.FC = () => {
   const { registryId = "" } = useParams();
   const [report, setReport] = useState<VerificationReport | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const verifiedRef = useRef<string | null>(null);
+
+  const runVerify = useCallback(async (id: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.verifyRecord(id, "QR");
+      setReport(res);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to reach the verification service. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    setLoading(true);
-    api
-      .verifyRecord(registryId, "QR")
-      .then((res) => setReport(res))
-      .finally(() => setLoading(false));
-  }, [registryId]);
+    if (!registryId) {
+      setLoading(false);
+      setError("No Registry ID was supplied in the verification URL.");
+      return;
+    }
+    // Guard against React StrictMode double-invoking POST /verify and duplicating audit logs
+    if (verifiedRef.current === registryId) return;
+    verifiedRef.current = registryId;
+    runVerify(registryId);
+  }, [registryId, runVerify]);
 
   if (loading) {
     return (
@@ -49,7 +72,17 @@ export const PublicVerifyPage: React.FC = () => {
           </Link>
         </div>
 
-        {report && (
+        {error && (
+          <ErrorAlert
+            message={error}
+            onRetry={() => {
+              verifiedRef.current = null;
+              runVerify(registryId);
+            }}
+          />
+        )}
+
+        {!error && report && (
           <div
             className={`panel overflow-hidden border-2 ${
               report.final_status === "VALID" ? "border-emerald-300" : "border-red-300"

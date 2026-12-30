@@ -21,6 +21,7 @@ def app():
             INSTANCE_DIR = tmp_path / "instance"
             KEYS_DIR = tmp_path / "instance" / "keys"
             KEYSTORE_PATH = tmp_path / "instance" / "keys" / "mldsa65_keystore.json"
+            ED25519_KEYSTORE_PATH = tmp_path / "instance" / "keys" / "ed25519_keystore.json"
             KEYSTORE_PASSPHRASE = "pytest-isolated-passphrase"
 
         flask_app = create_app(IsolatedTestConfig)

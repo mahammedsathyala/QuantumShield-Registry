@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, jsonify
+from flask import Blueprint, current_app, jsonify, request
 
 from app.crypto.mldsa_service import get_backend_capabilities
 from app.models.models import LandRecord
 from app.services.demo_service import seed_demo_data
+from app.utils.auth import ROLE_DESCRIPTIONS, VALID_ROLES, get_current_actor, issue_role_token, require_roles
 from app.utils.validators import VALID_LAND_CLASSIFICATIONS, VALID_LAND_UNITS
 
 system_bp = Blueprint("system", __name__, url_prefix="/api")
@@ -42,6 +43,8 @@ def get_settings():
             "signature_algorithm": current_app.config["SIGNATURE_ALGORITHM"],
             "signature_standard": current_app.config["SIGNATURE_STANDARD"],
             "frontend_base_url": current_app.config["FRONTEND_BASE_URL"],
+            "default_signing_mode": current_app.config.get("DEFAULT_SIGNING_MODE", "mldsa65"),
+            "auth_enforced": bool(current_app.config.get("AUTH_ENFORCED", False)),
             "database_engine": "SQLite (prototype only)",
             "record_count": LandRecord.query.count(),
             "key_storage": key_meta,
@@ -59,6 +62,41 @@ def get_settings():
 
 
 @system_bp.post("/demo/seed")
+@require_roles("REGISTRAR")
 def seed_demo():
     result = seed_demo_data()
     return jsonify(result), 201 if result["created_count"] > 0 else 200
+
+
+@system_bp.get("/auth/roles")
+def list_auth_roles():
+    actor = get_current_actor()
+    return jsonify(
+        {
+            "auth_enforced": bool(current_app.config.get("AUTH_ENFORCED", False)),
+            "roles": [
+                {"role": role, "description": ROLE_DESCRIPTIONS[role]}
+                for role in sorted(VALID_ROLES)
+            ],
+            "current_actor": actor,
+        }
+    )
+
+
+@system_bp.post("/auth/session")
+def create_auth_session():
+    payload = request.get_json(silent=True) or {}
+    role = str(payload.get("role") or "").strip().upper()
+    actor_name = str(payload.get("actor_name") or role.title()).strip()
+    try:
+        token = issue_role_token(role, actor_name)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(
+        {
+            "token": token,
+            "role": role,
+            "actor_name": actor_name,
+            "auth_enforced": bool(current_app.config.get("AUTH_ENFORCED", False)),
+        }
+    ), 201
