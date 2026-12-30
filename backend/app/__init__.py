@@ -234,7 +234,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     <div class="head">
       <div class="badge">ML-DSA-65 (FIPS 204) • SHA-256</div>
       <h1>QuantumShield Registry — API Server</h1>
-      <p class="sub">ABHINAVA 2K26 • Team NEXORA • Problem Statement ABH26-QNT-G22</p>
+      <p class="sub">ML-DSA-65 • Post-Quantum Land-Title Integrity Registry</p>
     </div>
     <div class="body">
       <div class="ok"><strong>Backend is running properly.</strong> Flask REST API is live on this port (<code>127.0.0.1:5000</code>).</div>

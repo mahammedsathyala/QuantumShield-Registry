@@ -1,12 +1,12 @@
-"""Lightweight role-based access control (RBAC) for governance demos.
+"""Lightweight role-based access control (RBAC) for governance console.
 
 Roles:
-- REGISTRAR: Can register land records, create versions, rotate keys, seed demo data.
+- REGISTRAR: Can register land records, create versions, rotate keys, seed sample data.
 - AUDITOR:   Can inspect audit trail, create/verify checkpoints, run rewrite simulation.
 - CITIZEN:   Read-only public verification, QR checks, and offline proof verification.
 
-By default (`QS_AUTH_ENFORCED=false`), the prototype runs in open evaluation mode
-so all hackathon tabs work out of the box without blocking evaluators. When
+By default (`QS_AUTH_ENFORCED=false`), the prototype runs in open mode
+so all console tabs work out of the box. When
 `QS_AUTH_ENFORCED=true`, protected routes require a valid HMAC-signed role token
 issued by `POST /api/auth/session` (via `Authorization: Bearer <token>` or
 `X-QS-Role-Token` header).

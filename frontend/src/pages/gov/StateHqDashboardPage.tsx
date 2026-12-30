@@ -32,7 +32,6 @@ import {
 } from "../../components/gov/GovUiKit";
 import { useGovAuth } from "../../context/GovAuthContext";
 import { govApi, type GovDashboardData } from "../../services/govApi";
-import { formatDateTime } from "../../utils/format";
 
 const PIE_COLORS = ["#1d4ed8", "#059669", "#d97706", "#dc2626", "#4f46e5", "#64748b"];
 
@@ -192,14 +191,22 @@ export const StateHqDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* System Monitoring + Administrative Activity */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-            {dashboard.system_monitoring && (
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          {/* System Monitoring */}
+          {dashboard.system_monitoring && (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-blue-700" />
                   Officer Accounts &amp; Sessions
                 </h2>
+                <Link
+                  to="/gov/admin/users"
+                  className="inline-flex items-center rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors"
+                >
+                  Open Officer Identity Management
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                 <div className="grid grid-cols-3 gap-2.5 text-center text-xs">
                   <div className="rounded-lg bg-slate-50 border border-slate-200 p-3">
                     <p className="text-[10px] text-slate-500 uppercase font-semibold">Total</p>
@@ -231,68 +238,9 @@ export const StateHqDashboardPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <Link
-                  to="/gov/admin/users"
-                  className="block text-center rounded-lg border border-blue-200 bg-blue-50 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors"
-                >
-                  Open Officer Identity Management
-                </Link>
-              </div>
-            )}
-
-            <div className="xl:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900">
-                  Administrative &amp; Audit Activity
-                </h2>
-                <Link to="/gov/audit" className="text-xs font-semibold text-blue-700 hover:underline">
-                  View all audit logs →
-                </Link>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-2.5">Actor</th>
-                      <th className="px-4 py-2.5">Action</th>
-                      <th className="px-4 py-2.5">Target</th>
-                      <th className="px-4 py-2.5">Outcome</th>
-                      <th className="px-4 py-2.5 text-right">Time</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dashboard.recent_activities.slice(0, 8).map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="px-4 py-2.5 font-mono text-slate-800 whitespace-nowrap">
-                          {ev.actor_username}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
-                          {ev.action}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-500">
-                          {ev.target_id || "—"}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <span
-                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              ev.outcome === "SUCCESS"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-red-50 text-red-700"
-                            }`}
-                          >
-                            {ev.outcome}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 text-right text-slate-400 whitespace-nowrap">
-                          {formatDateTime(ev.created_at)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
               </div>
             </div>
-          </div>
+          )}
         </>
       )}
     </div>

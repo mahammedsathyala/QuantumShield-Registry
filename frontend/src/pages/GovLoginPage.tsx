@@ -219,7 +219,7 @@ export const GovLoginPage: React.FC = () => {
                 Select your role and sign in to access your assigned land-record jurisdiction.
               </p>
               <p className="pt-2 text-[10px] text-amber-300/90 border-t border-white/15">
-                Demo prototype — do not enter real government credentials.
+                Prototype environment — do not enter real government credentials.
               </p>
             </div>
           </div>
@@ -394,7 +394,7 @@ export const GovLoginPage: React.FC = () => {
                   <label className="form-label">Service / Identity Ref (Optional)</label>
                   <input
                     className="form-input font-mono"
-                    placeholder="e.g., TS-DEMO-REV-0001"
+                    placeholder="e.g., TS-REV-0001"
                     value={empCode}
                     onChange={(e) => setEmpCode(e.target.value)}
                   />

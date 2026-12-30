@@ -58,7 +58,7 @@ export const RegistrationPage: React.FC = () => {
     const suffix = Math.floor(1000 + Math.random() * 9000);
     setForm({
       state: "Telangana",
-      owner_full_name: "Rohan Verma (Synthetic Demo)",
+      owner_full_name: "Rohan Verma (Sample)",
       guardian_name: "Suresh Verma",
       district: "Hyderabad",
       mandal: "Serilingampally",
@@ -71,7 +71,7 @@ export const RegistrationPage: React.FC = () => {
       land_classification: "Residential",
       registration_date: new Date().toISOString().slice(0, 10),
       document_reference_number: `SYN-EVAL-${suffix}`,
-      additional_notes: "Generated for evaluator demonstration walkthrough.",
+      additional_notes: "Generated for workflow verification.",
     });
     setFieldErrors({});
     setError(null);

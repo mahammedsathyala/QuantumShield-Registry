@@ -37,7 +37,7 @@ export const DemoVideo = forwardRef<HTMLVideoElement, DemoVideoProps>(
             isDark ? "text-sky-200/80" : "text-slate-600"
           }`}
         >
-          Concept demo: proposed workflow
+          Proposed workflow overview
         </figcaption>
       </figure>
     );

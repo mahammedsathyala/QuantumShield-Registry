@@ -10,7 +10,7 @@ All endpoints return JSON (except `GET /api/records/{registry_id}/qr`, which ret
 - `GET /api/health` — Returns backend status and runtime ML-DSA-65 capability flag.
 - `GET /api/settings` — Returns safe runtime settings, key storage metadata, default signing mode, RBAC flag, allowed enums, and prototype limitations.
 - `GET /api/dashboard` — Returns live database counts, status distribution, registration activity, recent records/audit events, and crypto summary.
-- `POST /api/demo/seed` — Idempotently seeds 6 clearly labeled synthetic demonstration records and signs an audit checkpoint (`REGISTRAR` role when `QS_AUTH_ENFORCED=true`).
+- `POST /api/demo/seed` — Idempotently seeds 6 clearly labeled synthetic sample records and signs an audit checkpoint (`REGISTRAR` role when `QS_AUTH_ENFORCED=true`).
 - `GET /api/auth/roles` — Lists available governance roles (`REGISTRAR`, `AUDITOR`, `CITIZEN`) and inspects the active role token.
 - `POST /api/auth/session` — Body: `{"role": "REGISTRAR" | "AUDITOR" | "CITIZEN", "actor_name": "..."}`. Issues an HMAC-SHA256 signed role token.
 
@@ -37,14 +37,14 @@ All endpoints return JSON (except `GET /api/records/{registry_id}/qr`, which ret
 - `GET /api/audit/verify` — Runs full hash-chain link, digest, and checkpoint verification.
 - `POST /api/audit/checkpoint` — Creates an ML-DSA-65 signed snapshot anchored to the current chain head (`AUDITOR` or `REGISTRAR`).
 - `POST /api/audit/checkpoint/verify` — Verifies an independently exported checkpoint JSON (requires explicit `public_key_id`, verifies signature, head hash, and `event_count`).
-- `POST /api/audit/simulate-rewrite` — Read-only in-memory simulation demonstrating how an ML-DSA-65 checkpoint catches a full hash-chain rewrite.
+- `POST /api/audit/simulate-rewrite` — Read-only in-memory simulation showing how an ML-DSA-65 checkpoint catches a full hash-chain rewrite.
 
 ### Cryptography, Key Lifecycle & Benchmarks
 - `GET /api/crypto/status` — Returns OpenSSL/cryptography backend details, ML-DSA-65 self-test, active key, hybrid Ed25519 companion key metadata, public key list, and counters.
 - `POST /api/crypto/keys/rotate` — Rotates the active ML-DSA-65 signing key (archives encrypted old envelope and marks old key `RETIRED`).
 - `POST /api/crypto/keys/{key_id}/status` — Transitions a non-active key between `RETIRED` and `REVOKED` (revoked keys reject verification).
 - `POST /api/crypto/self-test` — Runs deterministic FIPS 204 ML-DSA-65 self-test checks.
-- `POST /api/crypto/demo-sign-verify` — Interactive SHA-256 + ML-DSA-65 sign/verify and tamper comparison on arbitrary demo text.
+- `POST /api/crypto/demo-sign-verify` — Interactive SHA-256 + ML-DSA-65 sign/verify and tamper comparison on arbitrary input text.
 - `GET /api/benchmarks?iterations=20` — Executes live timings (5–100 iterations) for RSA-2048, ECDSA P-256, Ed25519, ML-DSA-65, and Hybrid (Ed25519 + ML-DSA-65).
 
 ## Error Codes

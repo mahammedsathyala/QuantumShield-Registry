@@ -2,7 +2,7 @@
 
 **QuantumShield Registry** is a post-quantum secure land-title integrity, multi-role government workflow, and tamper-evident auditing platform built with **React + TypeScript + Tailwind CSS**, **Flask + SQLAlchemy + SQLite**, **Argon2id**, **SHA-256** canonical hashing, and real **FIPS 204 ML-DSA-65** (plus optional **Hybrid Ed25519 + ML-DSA-65**) digital signatures via `cryptography`.
 
-> **Important Disclaimer:** This platform uses synthetic/demo data exclusively. It is **not** connected to any real government land database. Cryptographic verification confirms data integrity since signing time only — not legal land ownership validation — and no algorithm is claimed to be unconditionally "quantum-proof."
+> **Important Disclaimer:** This platform uses synthetic data exclusively. It is **not** connected to any real government land database. Cryptographic verification confirms data integrity since signing time only — not legal land ownership validation — and no algorithm is claimed to be unconditionally "quantum-proof."
 
 ---
 
@@ -87,14 +87,14 @@ QuantumShield-Registry/
 │   ├── requirements.txt
 │   └── run.py
 ├── frontend/
-│   ├── public/           # Concept demo video & generated visual assets
+│   ├── public/           # Workflow overview video & generated visual assets
 │   └── src/
 │       ├── components/   # Reusable UI components & gov/ enterprise kit
 │       ├── context/      # GovAuthContext (session management)
 │       ├── layouts/      # Public console layout & collapsible GovLayout shell
 │       ├── pages/        # HomePage, GovLoginPage, QR/Verify, and gov/ enterprise pages
 │       └── services/     # Typed REST clients (api.ts, govApi.ts)
-├── reports/              # Generated VRO & Village Excel snapshot (demo data)
+├── reports/              # Generated VRO & Village Excel snapshot (synthetic data)
 ├── Dockerfile
 ├── render.yaml           # Render Docker Blueprint
 └── .gitignore
@@ -114,12 +114,12 @@ python run.py
 
 Starts Flask at `http://127.0.0.1:5000` (auto-migrates SQLite tables/indexes and serves `frontend/dist` when built).
 
-- **Local Demo Officer Credentials:** On first startup, random demo passwords are generated **outside source code** into the git-ignored file `backend/instance/keys/.gov_demo_credentials.json` (never committed).
+- **Local Sample Officer Credentials:** On first startup, random passwords are generated **outside source code** into the git-ignored file `backend/instance/keys/.gov_demo_credentials.json` (never committed).
 - **Optional Environment Variables:**
   - `QS_SECRET_KEY` — Required when `QS_ENV=production`.
   - `QS_KEYSTORE_PASSPHRASE` — Protects local AES-256-GCM encrypted keystores.
   - `QS_COOKIE_SECURE` — Set `true` behind HTTPS.
-  - `QS_DEMO_USER_PASSWORD` — Override randomly generated demo account passwords.
+  - `QS_DEMO_USER_PASSWORD` — Override randomly generated seeded account passwords.
   - `QS_FRONTEND_URL` — Base URL encoded in verification QR codes (default: `http://localhost:5173`).
   - `QS_AUTH_ENFORCED` — Legacy `/api/*` RBAC toggle (defaults to `false` for console exploration; `/api/gov/*` **always** enforces DB-backed auth).
 
@@ -160,7 +160,7 @@ Use the included `Dockerfile` and `render.yaml` Blueprint (select **Runtime: Doc
 ## Prototype Limitations
 - Password-reset previews (`demo_reset_preview`) are exposed only when `PROTOTYPE_MODE=True` because no SMTP server is configured.
 - `csrf_token` is issued on login and `/api/gov/auth/me`, while mutating `/api/gov/*` requests currently rely on `SameSite=Lax` cookies and CORS origin restrictions rather than enforcing an `X-CSRF-Token` header check.
-- Demo records and accounts are synthetic; real government deployment would require Aadhaar/DigiLocker eKYC, HSM-backed key storage, PostgreSQL, and official revenue/sub-registrar integrations.
+- Synthetic records and accounts are non-production; real government deployment would require Aadhaar/DigiLocker eKYC, HSM-backed key storage, PostgreSQL, and official revenue/sub-registrar integrations.
 
 ## License
 

@@ -329,13 +329,13 @@ export const CryptoSecurityPage: React.FC = () => {
         )}
       </div>
 
-      {/* Interactive Demo */}
+      {/* Interactive Lab */}
       <form onSubmit={handleInteractiveDemo} className="panel">
         <div className="panel-header">
           <div className="flex items-center gap-2">
             <Lock className="h-4 w-4 text-blue-600" />
             <h3 className="text-sm font-semibold text-slate-900">
-              Interactive SHA-256 + ML-DSA-65 Demonstration
+              Interactive SHA-256 + ML-DSA-65 Lab
             </h3>
           </div>
         </div>

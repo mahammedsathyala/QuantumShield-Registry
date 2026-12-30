@@ -20,7 +20,6 @@ import {
 } from "../../components/gov/GovUiKit";
 import { useGovAuth } from "../../context/GovAuthContext";
 import { govApi, type GovDashboardData } from "../../services/govApi";
-import { formatDateTime } from "../../utils/format";
 
 const PIE_COLORS = ["#1d4ed8", "#059669", "#d97706", "#dc2626", "#4f46e5", "#64748b"];
 
@@ -255,33 +254,6 @@ export const VroDashboardPage: React.FC = () => {
                 </div>
               )}
             </div>
-          </div>
-
-          {/* Recent Activity Timeline */}
-          <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200">
-              <h2 className="text-sm font-bold text-slate-900">Recent Village Officer Activity</h2>
-            </div>
-            {dashboard.recent_activities.length === 0 ? (
-              <p className="p-5 text-xs text-slate-500">No recent activity logged yet.</p>
-            ) : (
-              <div className="divide-y divide-slate-100 text-xs">
-                {dashboard.recent_activities.slice(0, 6).map((a) => (
-                  <div
-                    key={a.id}
-                    className="px-5 py-3 flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-mono font-semibold text-slate-900">{a.action}</span>
-                      {a.target_id && <span className="text-slate-500"> — {a.target_id}</span>}
-                    </div>
-                    <span className="text-[11px] text-slate-400 whitespace-nowrap">
-                      {formatDateTime(a.created_at)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </>
       )}

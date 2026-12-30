@@ -322,7 +322,7 @@ export const GovLayout: React.FC = () => {
           {/* Right Utility Actions */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className="hidden xl:inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
-              Demo Environment
+              Prototype Environment
             </span>
 
             {/* Notification Bell */}

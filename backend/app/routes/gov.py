@@ -600,7 +600,7 @@ def gov_dashboard():
             "recent_activities": recent_audit,
             "notifications": notifications,
             "system_monitoring": extra_monitoring,
-            "demo_notice": "All pre-seeded records and accounts are synthetic demonstration data only.",
+            "demo_notice": "All pre-seeded records and accounts are synthetic prototype data only.",
         }
     )
 

@@ -1,4 +1,4 @@
-"""Clearly labeled synthetic demo dataset for hackathon evaluator walkthroughs."""
+"""Synthetic sample dataset seeding."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ SYNTHETIC_DEMO_RECORDS = [
         "land_classification": "Residential",
         "registration_date": "2026-10-14",
         "document_reference_number": "SYN-DOC-2026-1001",
-        "additional_notes": "Synthetic demonstration parcel for ABHINAVA 2K26 evaluation only.",
+        "additional_notes": "Synthetic residential parcel for evaluation only.",
     },
     {
         "owner_full_name": "Vikramaditya Reddy",
@@ -35,7 +35,7 @@ SYNTHETIC_DEMO_RECORDS = [
         "land_classification": "Agricultural",
         "registration_date": "2026-10-28",
         "document_reference_number": "SYN-DOC-2026-1002",
-        "additional_notes": "Synthetic agricultural land parcel (non-legal demo record).",
+        "additional_notes": "Synthetic agricultural land parcel (non-legal sample record).",
     },
     {
         "owner_full_name": "Meera Krishnan Iyer",
@@ -50,7 +50,7 @@ SYNTHETIC_DEMO_RECORDS = [
         "land_classification": "Commercial",
         "registration_date": "2026-11-09",
         "document_reference_number": "SYN-DOC-2026-1003",
-        "additional_notes": "Synthetic commercial plot demonstrating ML-DSA-65 signing.",
+        "additional_notes": "Synthetic commercial plot signed with ML-DSA-65.",
     },
     {
         "owner_full_name": "Farhan Ahmed Siddiqui",
@@ -65,7 +65,7 @@ SYNTHETIC_DEMO_RECORDS = [
         "land_classification": "Residential",
         "registration_date": "2026-11-22",
         "document_reference_number": "SYN-DOC-2026-1004",
-        "additional_notes": "Synthetic residential parcel for QR verification demo.",
+        "additional_notes": "Synthetic residential parcel for QR verification.",
     },
     {
         "owner_full_name": "Kavitha Devi Nair",
@@ -80,7 +80,7 @@ SYNTHETIC_DEMO_RECORDS = [
         "land_classification": "Industrial",
         "registration_date": "2026-12-03",
         "document_reference_number": "SYN-DOC-2026-1005",
-        "additional_notes": "Synthetic industrial parcel record (demo only).",
+        "additional_notes": "Synthetic industrial parcel record (sample only).",
     },
     {
         "owner_full_name": "Pranav Kulkarni",
@@ -130,5 +130,5 @@ def seed_demo_data() -> dict:
         "skipped_existing": skipped,
         "created_registry_ids": created_ids,
         "checkpoint": checkpoint,
-        "notice": "All seeded records are clearly labeled synthetic demonstration data.",
+        "notice": "All seeded records are clearly labeled synthetic sample data.",
     }

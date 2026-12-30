@@ -26,7 +26,6 @@ import {
 } from "../../components/gov/GovUiKit";
 import { useGovAuth } from "../../context/GovAuthContext";
 import { govApi, type GovDashboardData, type GovProperty } from "../../services/govApi";
-import { formatDateTime } from "../../utils/format";
 
 export const MroDashboardPage: React.FC = () => {
   const { user } = useGovAuth();
@@ -184,69 +183,51 @@ export const MroDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Recent Submissions Table + Officer Activity */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-            <div className="xl:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900">Recent Mandal Submissions</h2>
-                <Link to="/gov/registry" className="text-xs font-semibold text-blue-700 hover:underline">
-                  View all →
-                </Link>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-3">ID</th>
-                      <th className="px-4 py-3">Village</th>
-                      <th className="px-4 py-3">Owner</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Details</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dashboard.recent_properties.slice(0, 6).map((p) => (
-                      <tr key={p.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-mono font-semibold text-blue-700 whitespace-nowrap">
-                          {p.application_id}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">{p.village}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900">{p.owner_full_name}</td>
-                        <td className="px-4 py-3">
-                          <GovStatusBadge
-                            status={p.workflow_status}
-                            duplicate={p.is_duplicate_suspect}
-                          />
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            to={`/gov/properties/${p.id}`}
-                            className="inline-flex rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            Open
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          {/* Recent Submissions Table */}
+          <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">Recent Mandal Submissions</h2>
+              <Link to="/gov/registry" className="text-xs font-semibold text-blue-700 hover:underline">
+                View all →
+              </Link>
             </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200">
-                <h2 className="text-sm font-bold text-slate-900">Officer Activity</h2>
-              </div>
-              <div className="divide-y divide-slate-100 text-xs">
-                {dashboard.recent_activities.slice(0, 6).map((ev) => (
-                  <div key={ev.id} className="px-5 py-3 space-y-0.5">
-                    <p className="font-mono font-semibold text-slate-800">{ev.action}</p>
-                    <p className="text-[11px] text-slate-500">
-                      {ev.target_id || "—"} • {formatDateTime(ev.created_at)}
-                    </p>
-                  </div>
-                ))}
-              </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                  <tr>
+                    <th className="px-4 py-3">ID</th>
+                    <th className="px-4 py-3">Village</th>
+                    <th className="px-4 py-3">Owner</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {dashboard.recent_properties.slice(0, 6).map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono font-semibold text-blue-700 whitespace-nowrap">
+                        {p.application_id}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">{p.village}</td>
+                      <td className="px-4 py-3 font-medium text-slate-900">{p.owner_full_name}</td>
+                      <td className="px-4 py-3">
+                        <GovStatusBadge
+                          status={p.workflow_status}
+                          duplicate={p.is_duplicate_suspect}
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          to={`/gov/properties/${p.id}`}
+                          className="inline-flex rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          Open
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </>

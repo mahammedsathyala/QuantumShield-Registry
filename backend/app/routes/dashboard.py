@@ -82,7 +82,7 @@ def get_dashboard_summary():
                 "audit_event_count": chain_integrity["total_events"],
             },
             "prototype_notice": (
-                "Synthetic/demo data only. Cryptographic verification confirms record integrity "
+                "Synthetic data only. Cryptographic verification confirms record integrity "
                 "and does not validate legal land ownership or government databases."
             ),
         }

@@ -105,9 +105,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => {
 
         <div className="p-4 border-t border-navy-700 bg-navy-950/60">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            ABHINAVA 2K26 • Team NEXORA
+            QuantumShield Registry
           </p>
-          <p className="text-[11px] text-slate-300 mt-1 font-mono">ABH26-QNT-G22</p>
+          <p className="text-[11px] text-slate-300 mt-1 font-mono">ML-DSA-65 • FIPS 204</p>
           <p className="text-[10px] text-slate-500 mt-1">Synthetic prototype only</p>
         </div>
       </aside>

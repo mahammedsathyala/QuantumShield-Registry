@@ -75,7 +75,7 @@ export const RecordDetailPage: React.FC = () => {
             </div>
             <p className="text-xs text-slate-500">
               Registered {formatDateTime(record.created_at)} •{" "}
-              {record.is_demo_data ? "Synthetic Demonstration Record" : "Prototype Record"}
+              {record.is_demo_data ? "Synthetic Sample Record" : "Prototype Record"}
             </p>
           </div>
         </div>

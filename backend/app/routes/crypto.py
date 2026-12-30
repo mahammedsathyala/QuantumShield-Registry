@@ -85,13 +85,13 @@ def trigger_self_test():
 
 @crypto_bp.post("/demo-sign-verify")
 def demo_sign_verify():
-    """Live demonstration: hash arbitrary demo text with SHA-256, sign with ML-DSA-65, and verify."""
+    """Live lab: hash arbitrary text with SHA-256, sign with ML-DSA-65, and verify."""
     payload = request.get_json(silent=True) or {}
     raw_text = str(payload.get("text") or "").strip()
     if not raw_text:
         return jsonify({"error": "Provide non-empty text to hash and sign."}), 400
     if len(raw_text) > 4000:
-        return jsonify({"error": "Demo text must be 4000 characters or fewer."}), 400
+        return jsonify({"error": "Input text must be 4000 characters or fewer."}), 400
 
     tamper_text = payload.get("tamper_text")
     canonical = canonicalize_json({"demo_input": raw_text})

@@ -471,7 +471,7 @@ export const HomePage: React.FC = () => {
                   className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/5 px-6 py-3 text-sm font-semibold text-white backdrop-blur-sm hover:bg-white/15 transition-colors"
                 >
                   <Play className="h-4 w-4 text-cyan-300" />
-                  Watch Demo
+                  Watch Video
                 </button>
               </div>
             </div>
@@ -655,7 +655,7 @@ export const HomePage: React.FC = () => {
           <div className="space-y-1 max-w-2xl">
             <p className="text-sm font-bold text-white">QuantumShield Registry</p>
             <p className="text-amber-300/90">
-              Notice: Synthetic demonstration prototype only — not connected to any government land
+              Notice: Synthetic prototype only — not connected to any government land
               database. Cryptographic verification confirms data integrity since signing, not legal
               land ownership.
             </p>
@@ -693,13 +693,13 @@ export const HomePage: React.FC = () => {
                   <Play className="h-3.5 w-3.5 text-cyan-300" />
                 </div>
                 <h3 id="demo-video-modal-title" className="text-sm sm:text-base font-bold truncate">
-                  QuantumShield Registry Demo
+                  QuantumShield Registry Overview
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={closeDemoModal}
-                aria-label="Close demo video"
+                aria-label="Close overview video"
                 className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-blue-500/20 transition-colors"
               >
                 <X className="h-5 w-5" />

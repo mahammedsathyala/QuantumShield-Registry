@@ -70,7 +70,7 @@ export const OverviewPage: React.FC = () => {
       await api.seedDemoData();
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load synthetic demo records.");
+      setError(err instanceof Error ? err.message : "Failed to load synthetic sample records.");
     } finally {
       setSeeding(false);
     }
@@ -114,7 +114,7 @@ export const OverviewPage: React.FC = () => {
               className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-blue-950/75 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors disabled:opacity-50 backdrop-blur-sm"
             >
               <Sparkles className="h-4 w-4" />
-              {seeding ? "Loading Demo Data..." : "Load Synthetic Demo"}
+              {seeding ? "Loading Sample Data..." : "Load Sample Data"}
             </button>
           </>
         }
@@ -162,7 +162,7 @@ export const OverviewPage: React.FC = () => {
       {isEmpty ? (
         <EmptyState
           title="No Land Records Registered Yet"
-          description="Register a new synthetic land parcel or load the clearly labeled ABHINAVA 2K26 demonstration dataset to inspect live SHA-256 hashing, ML-DSA-65 signatures, charts, and audit logs."
+          description="Register a new synthetic land parcel or load the sample synthetic dataset to inspect live SHA-256 hashing, ML-DSA-65 signatures, charts, and audit logs."
           action={
             <div className="flex flex-wrap justify-center gap-3">
               <Link to="/register" className="btn-primary">
@@ -171,7 +171,7 @@ export const OverviewPage: React.FC = () => {
               </Link>
               <button type="button" onClick={handleSeedDemo} disabled={seeding} className="btn-secondary">
                 <Sparkles className="h-4 w-4" />
-                {seeding ? "Seeding..." : "Load 6 Synthetic Demo Records"}
+                {seeding ? "Seeding..." : "Load 6 Sample Records"}
               </button>
             </div>
           }

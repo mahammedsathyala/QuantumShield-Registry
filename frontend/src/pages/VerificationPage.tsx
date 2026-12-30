@@ -433,7 +433,7 @@ export const VerificationPage: React.FC = () => {
                   Controlled Tamper-Detection Sandbox (Read-Only Simulation)
                 </h3>
                 <p className="text-xs text-amber-800">
-                  Demonstrates unauthorized modification detection WITHOUT altering the stored
+                  Tests unauthorized modification detection WITHOUT altering the stored
                   database record. Events are logged in the audit trail.
                 </p>
               </div>

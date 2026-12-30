@@ -519,7 +519,7 @@ export const PropertyDetailPage: React.FC = () => {
               ["VRO Verified By", property.vro_verified_by || "Pending"],
               ["MRO Verified By", property.mro_verified_by || "Pending"],
               ["District Reviewer", property.district_reviewer || "Pending"],
-              ["Data Classification", property.is_demo_data ? "Synthetic Demo Data" : "Operational"],
+              ["Data Classification", property.is_demo_data ? "Synthetic Data" : "Operational"],
             ])}
 
           {activeTab === "documents" && (

@@ -16,8 +16,7 @@ export const AppLayout: React.FC = () => {
         </main>
         <footer className="border-t border-slate-200 bg-white px-6 py-3 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
-            QuantumShield Registry — Prototype for ABHINAVA 2K26 Hackathon (Team NEXORA, ID:
-            ABH26-QNT-G22)
+            QuantumShield Registry — Post-Quantum Land-Title Integrity Prototype
           </span>
           <span>
             No real government database integration. Cryptographic integrity only, not legal title

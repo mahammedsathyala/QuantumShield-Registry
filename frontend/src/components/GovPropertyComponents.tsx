@@ -138,10 +138,10 @@ export const GovPropertyForm: React.FC<GovPropertyFormProps> = ({
       land_area: "360",
       land_unit: "Sq. Yards",
       land_classification: "Residential",
-      owner_full_name: "Demo Citizen Rao",
-      guardian_name: "Demo Guardian Rao",
-      document_reference_number: `DEMO-DOC-2026-${suffix}`,
-      notes: "Synthetic property application created for role workflow demo.",
+      owner_full_name: "Sample Citizen Rao",
+      guardian_name: "Sample Guardian Rao",
+      document_reference_number: `SAMPLE-DOC-2026-${suffix}`,
+      notes: "Synthetic property application created for role workflow review.",
     }));
     setError(null);
     setSuccess(null);
@@ -191,7 +191,7 @@ export const GovPropertyForm: React.FC<GovPropertyFormProps> = ({
           className="btn-secondary text-xs px-3 py-1.5"
         >
           <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-          Fill Demo Sample
+          Fill Sample Data
         </button>
       </div>
       <form onSubmit={handleSubmit} className="panel-body space-y-4">

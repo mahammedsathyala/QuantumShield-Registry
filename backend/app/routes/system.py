@@ -51,7 +51,7 @@ def get_settings():
             "valid_land_units": sorted(VALID_LAND_UNITS),
             "valid_land_classifications": sorted(VALID_LAND_CLASSIFICATIONS),
             "limitations": [
-                "Prototype uses synthetic/demo records only; no integration with real government land databases.",
+                "Prototype uses synthetic records only; no integration with real government land databases.",
                 "Cryptographic verification confirms integrity since signing time, not legal ownership validity.",
                 "Private key seed is encrypted locally in development keystore; production requires a FIPS 140-3 HSM/KMS.",
                 "SQLite hash chain requires externally retained signed checkpoints to detect privileged full-database rewrites.",

@@ -54,7 +54,7 @@ export const SettingsPage: React.FC = () => {
       <TabHeroBanner
         eyebrow="Governance Roles & Key Storage"
         title="System Configuration & Boundaries"
-        description="Read-only runtime configuration, encrypted local keystore policy, RBAC governance role session controls, and synthetic demo dataset tools."
+        description="Read-only runtime configuration, encrypted local keystore policy, RBAC governance role session controls, and synthetic sample dataset tools."
         imageSrc="/images/tabs/tab-settings.jpg"
         imageAlt="Secure hardware vault and key-storage configuration illustration"
         badge="RBAC Controls"
@@ -134,7 +134,7 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Shield className="h-4 w-4 text-blue-600" />
               <h3 className="text-sm font-semibold text-slate-900">
-                Governance Role Session (RBAC Demo)
+                Governance Role Session (RBAC)
               </h3>
             </div>
             <span
@@ -160,7 +160,7 @@ export const SettingsPage: React.FC = () => {
                   key={r.role}
                   type="button"
                   onClick={async () => {
-                    const session = await api.createAuthSession(r.role, `Demo ${r.role}`);
+                    const session = await api.createAuthSession(r.role, `Session ${r.role}`);
                     setStoredRoleToken(session.token);
                     setSeedMsg(`Active role token switched to ${session.role}.`);
                     await load();
@@ -195,10 +195,10 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Demo Data Utility */}
+      {/* Sample Data Utility */}
       <div className="panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Synthetic Demonstration Dataset</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Synthetic Sample Dataset</h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Idempotently loads 6 clearly labeled synthetic land records (3 signed, 3 verified) and
             creates a signed ML-DSA-65 audit checkpoint.
@@ -211,7 +211,7 @@ export const SettingsPage: React.FC = () => {
         </div>
         <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs shrink-0">
           <Sparkles className="h-4 w-4" />
-          {seeding ? "Seeding..." : "Load Synthetic Demo Data"}
+          {seeding ? "Seeding..." : "Load Sample Data"}
         </button>
       </div>
 

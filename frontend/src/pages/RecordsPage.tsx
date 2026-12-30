@@ -241,7 +241,7 @@ export const RecordsPage: React.FC = () => {
                       </Link>
                       {rec.is_demo_data && (
                         <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-500">
-                          DEMO
+                          SAMPLE
                         </span>
                       )}
                     </td>

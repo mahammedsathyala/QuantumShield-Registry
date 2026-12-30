@@ -1,7 +1,6 @@
 # Architecture — QuantumShield Registry
 
-**Problem Statement:** ABH26-QNT-G22 (Quantum Security in Governance)  
-**Event:** ABHINAVA 2K26 Hackathon — Team NEXORA
+**Domain:** Quantum Security in Governance
 
 ## 1. System Overview
 

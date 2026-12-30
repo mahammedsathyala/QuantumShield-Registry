@@ -32,7 +32,6 @@ import {
 } from "../../components/gov/GovUiKit";
 import { useGovAuth } from "../../context/GovAuthContext";
 import { govApi, type GovDashboardData, type GovProperty } from "../../services/govApi";
-import { formatDateTime } from "../../utils/format";
 
 const PIE_COLORS = ["#1d4ed8", "#059669", "#d97706", "#dc2626", "#4f46e5", "#64748b"];
 
@@ -199,81 +198,51 @@ export const CollectorDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Alerts + Recent Officer Activity */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-            <div className="rounded-xl border border-amber-200 bg-white shadow-sm overflow-hidden">
-              <div className="px-5 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-amber-950 flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
-                  Suspicious / Duplicate Registration Alerts ({alerts.length})
-                </h2>
-                <Link
-                  to="/gov/registry?duplicates=true"
-                  className="text-xs font-semibold text-amber-800 hover:underline"
-                >
-                  Inspect all
-                </Link>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {alerts.length === 0 ? (
-                  <p className="p-5 text-xs text-slate-500">No duplicate suspects in your district.</p>
-                ) : (
-                  alerts.map((a) => (
-                    <div
-                      key={a.id}
-                      className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-bold text-red-700">{a.application_id}</span>
-                          <GovStatusBadge status={a.workflow_status} duplicate />
-                        </div>
-                        <p className="text-slate-600 mt-1">
-                          Survey <span className="font-mono">{a.survey_number}</span> ({a.village}) —
-                          matches{" "}
-                          <span className="font-mono font-semibold">
-                            {a.duplicate_of_application_id}
-                          </span>
-                        </p>
-                      </div>
-                      <Link
-                        to={`/gov/properties/${a.id}`}
-                        className="btn-secondary text-[11px] px-3 py-1.5"
-                      >
-                        Review
-                      </Link>
-                    </div>
-                  ))
-                )}
-              </div>
+          {/* Alerts */}
+          <div className="rounded-xl border border-amber-200 bg-white shadow-sm overflow-hidden">
+            <div className="px-5 py-4 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                Suspicious / Duplicate Registration Alerts ({alerts.length})
+              </h2>
+              <Link
+                to="/gov/registry?duplicates=true"
+                className="text-xs font-semibold text-amber-800 hover:underline"
+              >
+                Inspect all
+              </Link>
             </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900">Recent Officer Activities</h2>
-                <Link to="/gov/audit" className="text-xs font-semibold text-blue-700 hover:underline">
-                  Full audit log →
-                </Link>
-              </div>
-              <div className="divide-y divide-slate-100 text-xs">
-                {dashboard.recent_activities.slice(0, 6).map((ev) => (
+            <div className="divide-y divide-slate-100">
+              {alerts.length === 0 ? (
+                <p className="p-5 text-xs text-slate-500">No duplicate suspects in your district.</p>
+              ) : (
+                alerts.map((a) => (
                   <div
-                    key={ev.id}
-                    className="px-5 py-3 flex flex-wrap items-center justify-between gap-2"
+                    key={a.id}
+                    className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <span className="font-mono font-semibold text-slate-900">{ev.action}</span>
-                      <span className="text-slate-500">
-                        {" "}
-                        • {ev.actor_username} ({ev.actor_role})
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-red-700">{a.application_id}</span>
+                        <GovStatusBadge status={a.workflow_status} duplicate />
+                      </div>
+                      <p className="text-slate-600 mt-1">
+                        Survey <span className="font-mono">{a.survey_number}</span> ({a.village}) —
+                        matches{" "}
+                        <span className="font-mono font-semibold">
+                          {a.duplicate_of_application_id}
+                        </span>
+                      </p>
                     </div>
-                    <span className="text-[11px] text-slate-400">
-                      {formatDateTime(ev.created_at)}
-                    </span>
+                    <Link
+                      to={`/gov/properties/${a.id}`}
+                      className="btn-secondary text-[11px] px-3 py-1.5"
+                    >
+                      Review
+                    </Link>
                   </div>
-                ))}
-              </div>
+                ))
+              )}
             </div>
           </div>
         </>
