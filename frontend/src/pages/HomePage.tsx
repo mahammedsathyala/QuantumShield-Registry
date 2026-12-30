@@ -16,6 +16,7 @@ import {
   Landmark,
   LayoutDashboard,
   Lock,
+  Mail,
   Menu,
   Play,
   QrCode,
@@ -156,8 +157,10 @@ export const HomePage: React.FC = () => {
   const [modulesOpen, setModulesOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [demoModalOpen, setDemoModalOpen] = useState(false);
+  const [highlightedSection, setHighlightedSection] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const demoVideoRef = useRef<HTMLVideoElement>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   const closeDemoModal = () => {
     const video = demoVideoRef.current;
@@ -210,11 +213,39 @@ export const HomePage: React.FC = () => {
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
   const scrollTo = (id: string) => {
+    const wasMobileOpen = mobileMenuOpen;
     setMobileMenuOpen(false);
     setModulesOpen(false);
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth" });
+
+    const runScroll = () => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      setHighlightedSection(id);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedSection(null);
+        highlightTimerRef.current = null;
+      }, 1800);
+    };
+
+    if (wasMobileOpen) {
+      window.requestAnimationFrame(runScroll);
+    } else {
+      runScroll();
+    }
   };
 
   return (
@@ -471,7 +502,11 @@ export const HomePage: React.FC = () => {
           {/* ─── 5-ITEM GLASS FEATURE STRIP ─── */}
           <div
             id="features"
-            className="mt-10 rounded-2xl border border-blue-400/25 bg-[#06183b]/80 backdrop-blur-xl shadow-2xl shadow-black/40 p-4 sm:p-5"
+            className={`scroll-mt-24 mt-10 rounded-2xl border bg-[#06183b]/80 backdrop-blur-xl shadow-2xl p-4 sm:p-5 transition-all duration-500 ${
+              highlightedSection === "features"
+                ? "border-cyan-300/80 ring-2 ring-cyan-400/50 shadow-cyan-500/25"
+                : "border-blue-400/25 shadow-black/40"
+            }`}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 lg:divide-x divide-blue-300/15">
               {FEATURE_STRIP.map(({ icon: Icon, title, subtitle }) => (
@@ -494,7 +529,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ─── ABOUT SECTION (LIGHT CONTRAST BAND) ─── */}
-      <section id="about" className="bg-gradient-to-b from-[#f1f6fc] to-white py-16 sm:py-20">
+      <section id="about" className="scroll-mt-[72px] bg-gradient-to-b from-[#f1f6fc] to-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             {/* Left Copy */}
@@ -615,7 +650,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ─── FOOTER ─── */}
-      <footer id="contact" className="bg-[#030f27] text-slate-300 border-t border-blue-500/20">
+      <footer id="contact" className="scroll-mt-[72px] bg-[#030f27] text-slate-300 border-t border-blue-500/20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs">
           <div className="space-y-1 max-w-2xl">
             <p className="text-sm font-bold text-white">QuantumShield Registry</p>
@@ -625,9 +660,18 @@ export const HomePage: React.FC = () => {
               land ownership.
             </p>
           </div>
-          <p className="font-mono text-[11px] text-slate-500 shrink-0">
-            ML-DSA-65 (FIPS 204) + SHA-256
-          </p>
+          <div className="flex flex-col items-start md:items-end gap-1.5 shrink-0">
+            <a
+              href="mailto:quantumshield.registry@gmail.com"
+              className="inline-flex items-center gap-1.5 text-cyan-300 hover:text-cyan-200 font-medium transition-colors"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              quantumshield.registry@gmail.com
+            </a>
+            <p className="font-mono text-[11px] text-slate-500">
+              ML-DSA-65 (FIPS 204) + SHA-256
+            </p>
+          </div>
         </div>
       </footer>
 
