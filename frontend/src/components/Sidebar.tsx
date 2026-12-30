@@ -1,0 +1,105 @@
+import React from "react";
+import { NavLink } from "react-router-dom";
+import {
+  Activity,
+  BookOpen,
+  Database,
+  FilePlus2,
+  Gauge,
+  LayoutDashboard,
+  Lock,
+  QrCode,
+  Settings,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+
+export const NAV_ITEMS = [
+  { to: "/", label: "Overview Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/register", label: "Land Registration", icon: FilePlus2 },
+  { to: "/records", label: "Registry Records", icon: Database },
+  { to: "/verify", label: "Record Verification", icon: ShieldCheck },
+  { to: "/qr-verify", label: "QR Verification", icon: QrCode },
+  { to: "/audit", label: "Audit Trail", icon: Activity },
+  { to: "/crypto", label: "Cryptographic Security", icon: Lock },
+  { to: "/benchmarks", label: "Performance Benchmark", icon: Gauge },
+  { to: "/docs", label: "System Documentation", icon: BookOpen },
+  { to: "/settings", label: "Settings", icon: Settings },
+];
+
+interface SidebarProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => {
+  return (
+    <>
+      {open && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-950/60 lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-navy-900 text-slate-200 flex flex-col border-r border-navy-700 transition-transform duration-200 lg:translate-x-0 lg:static lg:inset-auto ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="h-16 px-5 border-b border-navy-700 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold tracking-tight text-white leading-none">
+                QuantumShield
+              </p>
+              <p className="text-[10px] font-medium uppercase tracking-widest text-blue-300 mt-1">
+                Land Title Registry
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="lg:hidden text-slate-400 hover:text-white"
+            aria-label="Close navigation"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={onClose}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                  isActive
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-slate-300 hover:bg-navy-800 hover:text-white"
+                }`
+              }
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="p-4 border-t border-navy-700 bg-navy-950/60">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            ABHINAVA 2K26 • Team NEXORA
+          </p>
+          <p className="text-[11px] text-slate-300 mt-1 font-mono">ABH26-QNT-G22</p>
+          <p className="text-[10px] text-slate-500 mt-1">Synthetic prototype only</p>
+        </div>
+      </aside>
+    </>
+  );
+};

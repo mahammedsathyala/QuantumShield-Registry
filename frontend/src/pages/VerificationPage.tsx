@@ -1,0 +1,355 @@
+import React, { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { CheckCircle2, Search, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
+import { HashDisplay } from "../components/HashDisplay";
+import { StatusBadge } from "../components/StatusBadge";
+import { api } from "../services/api";
+import type { LandRecord, TamperSimulationReport, VerificationReport } from "../types/registry";
+import { formatDateTime } from "../utils/format";
+
+const TAMPER_FIELDS = [
+  { key: "land_area", label: "Land Area" },
+  { key: "owner_full_name", label: "Owner Full Name" },
+  { key: "survey_number", label: "Survey Number" },
+  { key: "district", label: "District" },
+  { key: "document_reference_number", label: "Document Reference Number" },
+  { key: "land_classification", label: "Land Classification" },
+];
+
+export const VerificationPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const initialId = searchParams.get("id") || "";
+
+  const [registryId, setRegistryId] = useState(initialId);
+  const [recentRecords, setRecentRecords] = useState<LandRecord[]>([]);
+  const [verifying, setVerifying] = useState(false);
+  const [report, setReport] = useState<VerificationReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Tamper sandbox state
+  const [tamperField, setTamperField] = useState("land_area");
+  const [tamperValue, setTamperValue] = useState("99999");
+  const [corruptSig, setCorruptSig] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const [simReport, setSimReport] = useState<TamperSimulationReport | null>(null);
+
+  useEffect(() => {
+    api
+      .listRecords({ per_page: 20 })
+      .then((res) => setRecentRecords(res.records))
+      .catch(() => {});
+  }, []);
+
+  const runVerify = async (idToCheck: string) => {
+    const trimmed = idToCheck.trim();
+    if (!trimmed) return;
+    setVerifying(true);
+    setError(null);
+    setReport(null);
+    setSimReport(null);
+    try {
+      const res = await api.verifyRecord(trimmed, "API");
+      setReport(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Verification request failed.");
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  useEffect(() => {
+    if (initialId) {
+      runVerify(initialId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialId]);
+
+  const handleTamperSimulation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetId = report?.registry_id || registryId.trim();
+    if (!targetId) return;
+    setSimulating(true);
+    setError(null);
+    try {
+      const res = await api.simulateTamper(targetId, {
+        field: tamperField,
+        tampered_value: tamperValue,
+        corrupt_signature: corruptSig,
+      });
+      setSimReport(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Tamper simulation failed.");
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-5xl">
+      <div>
+        <h2 className="text-lg font-semibold text-slate-900">Record Integrity Verification</h2>
+        <p className="text-sm text-slate-500">
+          Recomputes the canonical SHA-256 hash directly from the live database record and verifies
+          the ML-DSA-65 (FIPS 204) digital signature using the registered public key.
+        </p>
+      </div>
+
+      {/* Lookup Card */}
+      <div className="panel p-5 space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            runVerify(registryId);
+          }}
+          className="flex flex-col sm:flex-row gap-3"
+        >
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              className="form-input pl-9 font-mono"
+              placeholder="Enter Registry ID (e.g., QS-2026-A1B2C3D4)"
+              value={registryId}
+              onChange={(e) => setRegistryId(e.target.value)}
+            />
+          </div>
+          <button type="submit" disabled={verifying || !registryId.trim()} className="btn-primary">
+            <ShieldCheck className="h-4 w-4" />
+            {verifying ? "Verifying..." : "Verify Record"}
+          </button>
+        </form>
+
+        {recentRecords.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-500 font-medium">Quick select:</span>
+            {recentRecords.slice(0, 6).map((r) => (
+              <button
+                key={r.registry_id}
+                type="button"
+                onClick={() => {
+                  setRegistryId(r.registry_id);
+                  runVerify(r.registry_id);
+                }}
+                className="font-mono rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700 hover:border-blue-400 hover:text-blue-700 transition-colors"
+              >
+                {r.registry_id}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Verification Report */}
+      {report && (
+        <div
+          className={`panel overflow-hidden border-2 ${
+            report.final_status === "VALID"
+              ? "border-emerald-300"
+              : report.final_status === "NOT_FOUND"
+              ? "border-slate-300"
+              : "border-red-300"
+          }`}
+        >
+          <div
+            className={`px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b ${
+              report.final_status === "VALID"
+                ? "bg-emerald-50 border-emerald-200"
+                : report.final_status === "NOT_FOUND"
+                ? "bg-slate-100 border-slate-200"
+                : "bg-red-50 border-red-200"
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              {report.final_status === "VALID" ? (
+                <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+              ) : (
+                <XCircle
+                  className={`h-6 w-6 ${
+                    report.final_status === "NOT_FOUND" ? "text-slate-500" : "text-red-600"
+                  }`}
+                />
+              )}
+              <div>
+                <p className="text-base font-bold text-slate-900">
+                  Verification Result: {report.final_status}
+                </p>
+                <p className="text-xs text-slate-600 font-mono">{report.registry_id}</p>
+              </div>
+            </div>
+            <StatusBadge status={report.final_status} size="md" />
+          </div>
+
+          <div className="panel-body space-y-4 text-sm">
+            {report.failure_reason && (
+              <div className="rounded-md bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+                <strong>Failure Details:</strong> {report.failure_reason}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-1">
+                <p className="text-xs uppercase font-semibold text-slate-500">Original Stored Hash</p>
+                <HashDisplay value={report.original_hash} full />
+              </div>
+              <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-1">
+                <p className="text-xs uppercase font-semibold text-slate-500">
+                  Calculated Live Hash (SHA-256)
+                </p>
+                <HashDisplay value={report.calculated_hash} full />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded border border-slate-200">
+                <p className="text-slate-500">Hash Comparison</p>
+                <p
+                  className={`mt-1 font-bold ${
+                    report.hash_match ? "text-emerald-700" : "text-red-700"
+                  }`}
+                >
+                  {report.hash_comparison_result}
+                </p>
+              </div>
+              <div className="p-3 rounded border border-slate-200">
+                <p className="text-slate-500">ML-DSA-65 Signature</p>
+                <p
+                  className={`mt-1 font-bold ${
+                    report.signature_valid ? "text-emerald-700" : "text-red-700"
+                  }`}
+                >
+                  {report.signature_verification_result}
+                </p>
+              </div>
+              <div className="p-3 rounded border border-slate-200">
+                <p className="text-slate-500">Algorithm</p>
+                <p className="mt-1 font-semibold text-slate-900 font-mono">
+                  {report.algorithm} ({report.standard})
+                </p>
+              </div>
+              <div className="p-3 rounded border border-slate-200">
+                <p className="text-slate-500">Verified At</p>
+                <p className="mt-1 font-medium text-slate-800">
+                  {formatDateTime(report.verified_at)}
+                </p>
+              </div>
+            </div>
+
+            {report.legal_disclaimer && (
+              <p className="text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+                {report.legal_disclaimer}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Controlled Tamper Detection Sandbox */}
+      {report && report.final_status !== "NOT_FOUND" && (
+        <div className="panel border-amber-200">
+          <div className="panel-header bg-amber-50/70 border-amber-200">
+            <div className="flex items-center gap-2 text-amber-900">
+              <ShieldAlert className="h-4 w-4 text-amber-700" />
+              <div>
+                <h3 className="text-sm font-semibold">
+                  Controlled Tamper-Detection Sandbox (Read-Only Simulation)
+                </h3>
+                <p className="text-xs text-amber-800">
+                  Demonstrates unauthorized modification detection WITHOUT altering the stored
+                  database record. Events are logged in the audit trail.
+                </p>
+              </div>
+            </div>
+          </div>
+          <form onSubmit={handleTamperSimulation} className="panel-body space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="form-label">Target Field</label>
+                <select
+                  className="form-input"
+                  disabled={corruptSig}
+                  value={tamperField}
+                  onChange={(e) => setTamperField(e.target.value)}
+                >
+                  {TAMPER_FIELDS.map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Injected Altered Value</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  disabled={corruptSig}
+                  value={tamperValue}
+                  onChange={(e) => setTamperValue(e.target.value)}
+                />
+              </div>
+              <button type="submit" disabled={simulating} className="btn-danger">
+                <ShieldAlert className="h-4 w-4" />
+                {simulating ? "Testing Tamper..." : "Simulate Unauthorized Edit"}
+              </button>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={corruptSig}
+                onChange={(e) => setCorruptSig(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              Instead, flip bits in byte 16 of the ML-DSA-65 signature (leave record data untouched)
+            </label>
+
+            {simReport && (
+              <div className="rounded-md border border-red-200 bg-red-50 p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-red-900 text-sm">
+                    Tamper Simulation Verdict: {simReport.final_status}
+                  </p>
+                  <span className="rounded bg-white border border-slate-200 px-2 py-0.5 text-slate-700 font-medium">
+                    DB Record Altered: {simReport.database_record_altered ? "YES" : "NO (Sandbox)"}
+                  </span>
+                </div>
+                <p className="text-red-800">{simReport.failure_reason}</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-slate-600 font-semibold mb-1">Original Hash</p>
+                    <HashDisplay value={simReport.original_hash} full />
+                  </div>
+                  <div>
+                    <p className="text-slate-600 font-semibold mb-1">Tampered Payload Hash</p>
+                    <HashDisplay value={simReport.calculated_hash} full />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-6 pt-1 font-semibold">
+                  <span>
+                    Hash Comparison:{" "}
+                    <span className={simReport.hash_match ? "text-emerald-700" : "text-red-700"}>
+                      {simReport.hash_comparison_result}
+                    </span>
+                  </span>
+                  <span>
+                    ML-DSA-65 Signature:{" "}
+                    <span
+                      className={simReport.signature_valid ? "text-emerald-700" : "text-red-700"}
+                    >
+                      {simReport.signature_verification_result}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            )}
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};
