@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: quantumshield-registry
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: QS_ENV
+        value: prototype-production
+      - key: QS_SECRET_KEY
+        generateValue: true
+      - key: QS_KEYSTORE_PASSPHRASE
+        generateValue: true
+      - key: QS_AUTH_ENFORCED
+        value: "false"
+      - key: QS_SIGNING_MODE
+        value: mldsa65
