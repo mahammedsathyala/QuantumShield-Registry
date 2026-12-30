@@ -10,10 +10,12 @@ import pytest
 from app import create_app
 from app.config import TestConfig
 from app.extensions import db
+from app.utils.gov_auth import clear_all_rate_limits
 
 
 @pytest.fixture()
 def app():
+    clear_all_rate_limits()
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
 
@@ -29,6 +31,7 @@ def app():
             yield flask_app
             db.session.remove()
             db.drop_all()
+    clear_all_rate_limits()
 
 
 @pytest.fixture()

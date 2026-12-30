@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   Activity,
   ArrowRight,
   ArrowRightLeft,
-  BookOpen,
   CheckCircle2,
   ChevronDown,
   Cloud,
@@ -26,7 +25,6 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { api, setStoredRoleToken } from "../services/api";
 import { DemoVideo } from "../components/DemoVideo";
 
 const MODULES = [
@@ -83,12 +81,6 @@ const MODULES = [
     title: "Performance Benchmark",
     desc: "100-trial live latency (incl. p95) and byte overhead comparison.",
     icon: Gauge,
-  },
-  {
-    to: "/docs",
-    title: "System Documentation",
-    desc: "Architecture, API reference, security boundaries, and SRS traceability.",
-    icon: BookOpen,
   },
 ];
 
@@ -161,18 +153,9 @@ const DEMO_STEPS = [
 ];
 
 export const HomePage: React.FC = () => {
-  const navigate = useNavigate();
   const [modulesOpen, setModulesOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [demoModalOpen, setDemoModalOpen] = useState(false);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [roles, setRoles] = useState<Array<{ role: string; description: string }>>([
-    { role: "REGISTRAR", description: "Register parcels, initiate transfers, rotate keys." },
-    { role: "APPROVER", description: "Review and approve/reject pending transfers." },
-    { role: "AUDITOR", description: "Audit hash chains, checkpoints, and rewrite tests." },
-    { role: "CITIZEN", description: "Public read-only verification and QR checks." },
-  ]);
-  const [loginStatus, setLoginStatus] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const demoVideoRef = useRef<HTMLVideoElement>(null);
 
@@ -218,13 +201,6 @@ export const HomePage: React.FC = () => {
   }, [demoModalOpen]);
 
   useEffect(() => {
-    api
-      .getAuthRoles()
-      .then((res) => setRoles(res.roles))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setModulesOpen(false);
@@ -239,18 +215,6 @@ export const HomePage: React.FC = () => {
     setModulesOpen(false);
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: "smooth" });
-  };
-
-  const handleRoleLogin = async (role: string) => {
-    setLoginStatus(null);
-    try {
-      const session = await api.createAuthSession(role, `Console ${role}`);
-      setStoredRoleToken(session.token);
-      setLoginModalOpen(false);
-      navigate("/dashboard");
-    } catch (err) {
-      setLoginStatus(err instanceof Error ? err.message : "Unable to start role session.");
-    }
   };
 
   return (
@@ -330,12 +294,6 @@ export const HomePage: React.FC = () => {
               )}
             </div>
 
-            <Link
-              to="/docs"
-              className="rounded-lg px-3.5 py-2 hover:bg-white/10 hover:text-white transition-colors"
-            >
-              Documentation
-            </Link>
             <button
               type="button"
               onClick={() => scrollTo("contact")}
@@ -350,13 +308,12 @@ export const HomePage: React.FC = () => {
             <span className="hidden xl:inline-flex items-center text-[11px] font-medium text-slate-300/90 border-l border-white/15 pl-4">
               Secure • Trusted • Post-Quantum Ready
             </span>
-            <button
-              type="button"
-              onClick={() => setLoginModalOpen(true)}
+            <Link
+              to="/login"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-2 text-[13px] font-semibold text-white shadow-lg shadow-blue-500/30 hover:from-sky-400 hover:to-blue-500 transition-all"
             >
               Login <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            </Link>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -391,19 +348,13 @@ export const HomePage: React.FC = () => {
             >
               Open Platform Console
             </Link>
-            <Link to="/docs" className="block px-3 py-2 rounded-lg hover:bg-white/10">
-              Documentation
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setLoginModalOpen(true);
-              }}
-              className="mt-2 w-full rounded-lg bg-blue-600 px-4 py-2.5 text-center font-semibold text-white"
+            <Link
+              to="/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="mt-2 block w-full rounded-lg bg-blue-600 px-4 py-2.5 text-center font-semibold text-white"
             >
-              Login / Select Role →
-            </button>
+              Gov Officer Login →
+            </Link>
           </div>
         )}
       </header>
@@ -626,7 +577,7 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {MODULES.map(({ to, title, desc, icon: Icon }) => (
               <Link
                 key={to}
@@ -649,30 +600,20 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* ─── FOOTER / CONTACT ─── */}
+      {/* ─── FOOTER ─── */}
       <footer id="contact" className="bg-[#030f27] text-slate-300 border-t border-blue-500/20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 flex flex-col md:flex-row justify-between gap-6 text-xs">
-          <div className="space-y-1.5 max-w-md">
-            <p className="text-sm font-bold text-white">QuantumShield Registry — Team NEXORA</p>
-            <p className="text-slate-400">
-              ABHINAVA 2K26 Hackathon • Problem Statement{" "}
-              <span className="font-mono text-sky-300">ABH26-QNT-G22</span> • Bhimavaram Institute
-              of Engineering and Technology
-            </p>
-            <p className="text-amber-300/90 pt-1">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1 max-w-2xl">
+            <p className="text-sm font-bold text-white">QuantumShield Registry</p>
+            <p className="text-amber-300/90">
               Notice: Synthetic demonstration prototype only — not connected to any government land
               database. Cryptographic verification confirms data integrity since signing, not legal
               land ownership.
             </p>
           </div>
-          <div className="space-y-1 text-slate-400 md:text-right">
-            <p className="font-semibold text-white">Team Members</p>
-            <p>Sathyala Mahammed (Lead) • Y. Bhanu Venkat</p>
-            <p>V. Jahnavi • M. Alivelu Manga</p>
-            <p className="pt-1 font-mono text-[11px] text-slate-500">
-              MIT License • ML-DSA-65 (FIPS 204) + SHA-256
-            </p>
-          </div>
+          <p className="font-mono text-[11px] text-slate-500 shrink-0">
+            ML-DSA-65 (FIPS 204) + SHA-256
+          </p>
         </div>
       </footer>
 
@@ -713,68 +654,6 @@ export const HomePage: React.FC = () => {
         </div>
       )}
 
-      {/* ─── LOGIN / ROLE SELECTION MODAL ─── */}
-      {loginModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-blue-400/25 bg-[#06183b] text-white shadow-2xl overflow-hidden">
-            <div className="relative h-28 overflow-hidden border-b border-white/10">
-              <img
-                src="/images/tabs/tab-login-auth.jpg"
-                alt="Secure biometric shield authentication portal illustration"
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover object-center opacity-90"
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    "linear-gradient(180deg, rgba(4,20,51,0.2) 0%, rgba(6,24,59,0.92) 100%)",
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setLoginModalOpen(false)}
-                aria-label="Close login modal"
-                className="absolute top-3 right-3 p-1.5 rounded-lg bg-[#030f27]/70 text-slate-200 hover:bg-blue-600/40"
-              >
-                <X className="h-4 w-4" />
-              </button>
-              <div className="absolute bottom-3 left-5">
-                <h3 className="text-base font-bold text-white">Select Governance Role</h3>
-                <p className="text-[11px] text-sky-200/90">
-                  Issues an HMAC-SHA256 role session and opens the console
-                </p>
-              </div>
-            </div>
-            <div className="p-5 space-y-2.5">
-              {loginStatus && (
-                <div className="rounded-lg bg-red-500/20 border border-red-400/40 p-2.5 text-xs text-red-200">
-                  {loginStatus}
-                </div>
-              )}
-              {roles.map((r) => (
-                <button
-                  key={r.role}
-                  type="button"
-                  onClick={() => handleRoleLogin(r.role)}
-                  className="w-full text-left rounded-xl border border-white/15 bg-white/5 p-3.5 hover:bg-blue-600/30 hover:border-cyan-400/50 transition-colors"
-                >
-                  <p className="font-mono text-sm font-bold text-cyan-200">{r.role}</p>
-                  <p className="text-xs text-slate-300 mt-0.5">{r.description}</p>
-                </button>
-              ))}
-              <Link
-                to="/dashboard"
-                onClick={() => setLoginModalOpen(false)}
-                className="block text-center text-xs text-sky-300 hover:underline pt-2"
-              >
-                Continue without role token →
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

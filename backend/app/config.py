@@ -75,7 +75,7 @@ class Config:
     SIGNATURE_CONTEXT = b"QuantumShield-Registry-v1"
 
     JSON_SORT_KEYS = False
-    MAX_CONTENT_LENGTH = 2 * 1024 * 1024  # 2 MB request limit
+    MAX_CONTENT_LENGTH = 6 * 1024 * 1024  # 6 MB request limit (supports 5 MB supporting document uploads)
 
 
 class TestConfig(Config):

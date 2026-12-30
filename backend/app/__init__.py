@@ -15,15 +15,18 @@ from app.config import Config
 from app.crypto.hybrid_service import LocalEd25519KeyStore
 from app.crypto.key_store import LocalMLDSAKeyStore
 from app.extensions import db
+from app.models import gov_models as _gov_models  # noqa: F401
 from app.routes import (
     audit_bp,
     benchmarks_bp,
     crypto_bp,
     dashboard_bp,
+    gov_bp,
     records_bp,
     system_bp,
     transfers_bp,
 )
+from app.services.gov_seed import ensure_gov_demo_seed
 from app.services.registry_service import ensure_active_public_key
 from app.utils.validators import ValidationError
 
@@ -52,6 +55,17 @@ def _ensure_sqlite_columns() -> None:
         "audit_logs": {
             "actor": "ALTER TABLE audit_logs ADD COLUMN actor VARCHAR(80) DEFAULT 'system'",
         },
+        "gov_users": {
+            "state": "ALTER TABLE gov_users ADD COLUMN state VARCHAR(80) DEFAULT 'Telangana'",
+            "district": "ALTER TABLE gov_users ADD COLUMN district VARCHAR(100)",
+            "mandal": "ALTER TABLE gov_users ADD COLUMN mandal VARCHAR(100)",
+            "village": "ALTER TABLE gov_users ADD COLUMN village VARCHAR(100)",
+            "account_status": "ALTER TABLE gov_users ADD COLUMN account_status VARCHAR(32) DEFAULT 'ACTIVE'",
+            "identity_ref_hash": "ALTER TABLE gov_users ADD COLUMN identity_ref_hash VARCHAR(64)",
+            "identity_ref_last4": "ALTER TABLE gov_users ADD COLUMN identity_ref_last4 VARCHAR(8)",
+            "activated_by_id": "ALTER TABLE gov_users ADD COLUMN activated_by_id INTEGER",
+            "activated_at": "ALTER TABLE gov_users ADD COLUMN activated_at DATETIME",
+        },
     }
     with db.engine.begin() as conn:
         for table_name, migrations in table_migrations.items():
@@ -61,6 +75,18 @@ def _ensure_sqlite_columns() -> None:
             for col_name, ddl in migrations.items():
                 if col_name not in cols:
                     conn.execute(text(ddl))
+        # Ensure DB-level uniqueness for Officer User ID and hashed identity verification ref
+        gov_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(gov_users)")).fetchall()}
+        if gov_cols:
+            conn.execute(
+                text("CREATE UNIQUE INDEX IF NOT EXISTS uq_gov_users_employee_code ON gov_users(employee_code)")
+            )
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_gov_users_identity_ref_hash "
+                    "ON gov_users(identity_ref_hash) WHERE identity_ref_hash IS NOT NULL"
+                )
+            )
 
 
 def _ensure_sqlite_immutability_triggers(enabled: bool) -> None:
@@ -97,7 +123,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
 
-    CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
+    CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}}, supports_credentials=True)
     db.init_app(app)
 
     # Initialize local encrypted ML-DSA-65 keystore & optional Ed25519 hybrid companion keystore
@@ -118,6 +144,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(records_bp)
     app.register_blueprint(transfers_bp)
+    app.register_blueprint(gov_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(crypto_bp)
     app.register_blueprint(benchmarks_bp)
@@ -274,5 +301,6 @@ npm run dev</pre>
         _ensure_sqlite_columns()
         _ensure_sqlite_immutability_triggers(bool(app.config.get("ENABLE_IMMUTABILITY_TRIGGERS", True)))
         ensure_active_public_key()
+        ensure_gov_demo_seed()
 
     return app
