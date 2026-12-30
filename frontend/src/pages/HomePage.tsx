@@ -433,11 +433,6 @@ export const HomePage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center min-h-[430px]">
             {/* Left Content */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-950/50 px-4 py-1.5 text-xs font-medium text-amber-200 backdrop-blur-sm">
-                <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
-                Research Prototype • Not a Government Portal
-              </div>
-
               <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-extrabold tracking-tight leading-[1.08]">
                 <span className="text-white">QuantumShield </span>
                 <span className="bg-gradient-to-r from-sky-300 via-cyan-300 to-blue-400 bg-clip-text text-transparent">
