@@ -1,5 +1,6 @@
 import React from "react";
 import { NavLink, Link } from "react-router-dom";
+import { useGovAuth } from "../context/GovAuthContext";
 import {
   Activity,
   ArrowRightLeft,
@@ -33,6 +34,11 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => {
+  const { user } = useGovAuth();
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    if (item.to === "/register" && user && user.role !== "VRO") return false;
+    return true;
+  });
   return (
     <>
       {open && (
@@ -72,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ open, onClose }) => {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {visibleItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

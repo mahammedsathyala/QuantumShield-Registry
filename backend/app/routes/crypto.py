@@ -14,12 +14,13 @@ from app.crypto.mldsa_service import (
 )
 from app.models.models import DigitalSignature, PublicKey, VerificationLog
 from app.services.registry_service import rotate_active_signing_key, update_public_key_status
-from app.utils.auth import require_roles
+from app.utils.auth import require_auth, require_roles
 
 crypto_bp = Blueprint("crypto", __name__, url_prefix="/api/crypto")
 
 
 @crypto_bp.get("/status")
+@require_auth
 def crypto_status():
     keystore = current_app.extensions["keystore"]
     key_meta = keystore.get_public_metadata()
@@ -51,7 +52,7 @@ def crypto_status():
 
 
 @crypto_bp.post("/keys/rotate")
-@require_roles("REGISTRAR")
+@require_roles("STATE_HQ", block_judge=True)
 def rotate_signing_key():
     """Rotate the active ML-DSA-65 signing key (old key moves to RETIRED)."""
     payload = request.get_json(silent=True) or {}
@@ -61,7 +62,7 @@ def rotate_signing_key():
 
 
 @crypto_bp.post("/keys/<string:key_id>/status")
-@require_roles("REGISTRAR")
+@require_roles("STATE_HQ", block_judge=True)
 def set_key_status(key_id: str):
     """Transition a non-active public key between RETIRED and REVOKED."""
     payload = request.get_json(silent=True) or {}
@@ -79,11 +80,13 @@ def set_key_status(key_id: str):
 
 
 @crypto_bp.post("/self-test")
+@require_auth
 def trigger_self_test():
     return jsonify(run_self_test())
 
 
 @crypto_bp.post("/demo-sign-verify")
+@require_auth
 def demo_sign_verify():
     """Live lab: hash arbitrary text with SHA-256, sign with ML-DSA-65, and verify."""
     payload = request.get_json(silent=True) or {}

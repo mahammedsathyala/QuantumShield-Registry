@@ -3,9 +3,12 @@ import { CheckCircle2, KeyRound, Lock, Play, RefreshCw, ShieldCheck } from "luci
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { useGovAuth } from "../context/GovAuthContext";
 import { api } from "../services/api";
 
 export const CryptoSecurityPage: React.FC = () => {
+  const { user } = useGovAuth();
+  const canManageKeys = user?.role === "STATE_HQ" && !user?.is_judge_account;
   const [status, setStatus] = useState<Awaited<ReturnType<typeof api.getCryptoStatus>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -203,29 +206,37 @@ export const CryptoSecurityPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={rotating}
-            onClick={async () => {
-              setRotating(true);
-              setLifecycleMsg(null);
-              try {
-                const res = await api.rotateSigningKey("Operator-initiated key rotation");
-                setLifecycleMsg(
-                  `Rotated ${res.previous_key_id || "none"} → ${res.active_key.key_id}`
-                );
-                await load();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : "Key rotation failed.");
-              } finally {
-                setRotating(false);
-              }
-            }}
-            className="btn-secondary text-xs shrink-0"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
-            {rotating ? "Rotating..." : "Rotate Active Key"}
-          </button>
+          {canManageKeys ? (
+            <button
+              type="button"
+              disabled={rotating}
+              onClick={async () => {
+                setRotating(true);
+                setLifecycleMsg(null);
+                try {
+                  const res = await api.rotateSigningKey("Operator-initiated key rotation");
+                  setLifecycleMsg(
+                    `Rotated ${res.previous_key_id || "none"} → ${res.active_key.key_id}`
+                  );
+                  await load();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Key rotation failed.");
+                } finally {
+                  setRotating(false);
+                }
+              }}
+              className="btn-secondary text-xs shrink-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
+              {rotating ? "Rotating..." : "Rotate Active Key"}
+            </button>
+          ) : (
+            <span className="rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-medium text-slate-600 shrink-0">
+              {user?.is_judge_account
+                ? "Judge account: key rotation/revocation disabled"
+                : "Read-only (State HQ only)"}
+            </span>
+          )}
         </div>
         {lifecycleMsg && (
           <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800 font-medium">
@@ -267,7 +278,9 @@ export const CryptoSecurityPage: React.FC = () => {
                     <HashDisplay value={pk.fingerprint_sha256} />
                   </td>
                   <td className="px-4 py-2.5 text-right">
-                    {pk.status === "ACTIVE" ? (
+                    {!canManageKeys ? (
+                      <span className="text-[11px] text-slate-400">Restricted</span>
+                    ) : pk.status === "ACTIVE" ? (
                       <span className="text-[11px] text-slate-400">Current signer</span>
                     ) : pk.status === "RETIRED" ? (
                       <button

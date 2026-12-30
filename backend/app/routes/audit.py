@@ -11,12 +11,13 @@ from app.audit.audit_service import (
     verify_external_checkpoint_payload,
 )
 from app.models.models import AuditCheckpoint, AuditLog
-from app.utils.auth import require_roles
+from app.utils.auth import require_auth, require_roles
 
 audit_bp = Blueprint("audit", __name__, url_prefix="/api/audit")
 
 
 @audit_bp.get("")
+@require_auth
 def list_audit_events():
     query = AuditLog.query
 
@@ -66,12 +67,13 @@ def list_audit_events():
 
 
 @audit_bp.get("/verify")
+@require_auth
 def verify_chain():
     return jsonify(verify_audit_chain())
 
 
 @audit_bp.post("/checkpoint")
-@require_roles("AUDITOR", "REGISTRAR")
+@require_roles("STATE_HQ")
 def create_checkpoint():
     try:
         cp = create_signed_checkpoint()
@@ -81,6 +83,7 @@ def create_checkpoint():
 
 
 @audit_bp.post("/checkpoint/verify")
+@require_auth
 def verify_external_checkpoint():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -90,7 +93,7 @@ def verify_external_checkpoint():
 
 
 @audit_bp.post("/simulate-rewrite")
-@require_roles("AUDITOR", "REGISTRAR")
+@require_roles("STATE_HQ")
 def simulate_rewrite():
     payload = request.get_json(silent=True) or {}
     checkpoint_id = payload.get("checkpoint_id")

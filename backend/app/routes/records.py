@@ -19,14 +19,31 @@ from app.services.registry_service import (
     verify_land_record,
     verify_offline_proof_bundle,
 )
-from app.utils.auth import require_roles
+from app.utils.auth import require_auth, require_roles
+from app.utils.gov_auth import check_public_rate_limit, resolve_authenticated_session
 from app.utils.validators import REGISTRY_ID_PATTERN, ValidationError, validate_registration_payload
 
 records_bp = Blueprint("records", __name__, url_prefix="/api/records")
 
 
+def _rate_limit_response(scope: str, limit_cfg_key: str, default_limit: int):
+    limit = int(current_app.config.get(limit_cfg_key, default_limit))
+    window = int(current_app.config.get("PUBLIC_VERIFY_WINDOW_SECONDS", 60))
+    allowed, retry_after = check_public_rate_limit(scope, limit, window)
+    if not allowed:
+        resp = jsonify(
+            {
+                "error_code": "RATE_LIMITED",
+                "error": f"Too many public verification requests. Retry after {retry_after} seconds.",
+            }
+        )
+        resp.headers["Retry-After"] = str(retry_after)
+        return resp, 429
+    return None
+
+
 @records_bp.post("")
-@require_roles("REGISTRAR")
+@require_roles("VRO")
 def create_record():
     payload = request.get_json(silent=True)
     cleaned = validate_registration_payload(payload)
@@ -41,6 +58,7 @@ def create_record():
 
 
 @records_bp.get("")
+@require_auth
 def list_records():
     query = LandRecord.query
 
@@ -126,6 +144,7 @@ def list_records():
 
 
 @records_bp.get("/<string:registry_id>")
+@require_auth
 def get_record(registry_id: str):
     record = LandRecord.query.filter_by(registry_id=registry_id).first()
     if not record:
@@ -134,7 +153,7 @@ def get_record(registry_id: str):
 
 
 @records_bp.post("/<string:registry_id>/versions")
-@require_roles("REGISTRAR")
+@require_roles("VRO")
 def add_version(registry_id: str):
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -152,6 +171,9 @@ def add_version(registry_id: str):
 
 @records_bp.post("/<string:registry_id>/verify")
 def verify_record(registry_id: str):
+    limited = _rate_limit_response("verify", "PUBLIC_VERIFY_RATE_LIMIT", 30)
+    if limited is not None:
+        return limited
     payload = request.get_json(silent=True) or {}
     source = str(payload.get("source") or "API").upper()
     if source not in {"API", "QR"}:
@@ -165,11 +187,19 @@ def verify_record(registry_id: str):
                 raise ValueError()
         except ValueError:
             return jsonify({"error_code": "VALIDATION_ERROR", "error": "version must be a positive integer."}), 400
-    report, status_code = verify_land_record(registry_id, source=source, version_no=version_no)
+    sess, user = resolve_authenticated_session()
+    include_unmasked = bool(sess and user and not user.must_change_password and source != "QR")
+    report, status_code = verify_land_record(
+        registry_id,
+        source=source,
+        version_no=version_no,
+        include_unmasked_record=include_unmasked,
+    )
     return jsonify(report), status_code
 
 
 @records_bp.post("/<string:registry_id>/tamper-simulation")
+@require_auth
 def tamper_simulation(registry_id: str):
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -192,6 +222,7 @@ def tamper_simulation(registry_id: str):
 
 
 @records_bp.get("/<string:registry_id>/history")
+@require_auth
 def get_record_history(registry_id: str):
     record = LandRecord.query.filter_by(registry_id=registry_id).first()
     if not record:
@@ -219,6 +250,7 @@ def get_record_history(registry_id: str):
 
 
 @records_bp.get("/<string:registry_id>/proof")
+@require_auth
 def export_record_proof(registry_id: str):
     """Export a self-contained portable JSON proof bundle (no secret material)."""
     try:
@@ -233,6 +265,9 @@ def export_record_proof(registry_id: str):
 @records_bp.post("/verify-proof")
 def verify_proof_bundle():
     """Statelessly verify an uploaded portable JSON proof bundle without querying DB records."""
+    limited = _rate_limit_response("verify_proof", "PUBLIC_VERIFY_RATE_LIMIT", 30)
+    if limited is not None:
+        return limited
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"error": "Upload a valid JSON proof bundle object."}), 400
@@ -272,6 +307,9 @@ def _extract_registry_id_from_qr_text(raw_text: str) -> tuple[str | None, int | 
 @records_bp.post("/verify-qr-upload")
 def verify_qr_upload():
     """Decode an uploaded QR image (PNG/JPG/WEBP) and verify the linked land record live."""
+    limited = _rate_limit_response("qr_upload", "PUBLIC_QR_UPLOAD_RATE_LIMIT", 15)
+    if limited is not None:
+        return limited
     file_obj = request.files.get("file")
     if not file_obj or not file_obj.filename:
         return jsonify({"error_code": "VALIDATION_ERROR", "error": "Upload a QR code image file."}), 400
@@ -348,6 +386,9 @@ def verify_qr_upload():
 
 @records_bp.get("/<string:registry_id>/qr")
 def get_record_qr(registry_id: str):
+    limited = _rate_limit_response("qr_image", "PUBLIC_VERIFY_RATE_LIMIT", 30)
+    if limited is not None:
+        return limited
     record = LandRecord.query.filter_by(registry_id=registry_id).first()
     if not record:
         return jsonify({"error": f"Record '{registry_id}' not found."}), 404

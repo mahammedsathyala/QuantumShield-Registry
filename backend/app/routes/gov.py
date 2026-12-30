@@ -41,6 +41,7 @@ from app.utils.gov_auth import (
     check_login_rate_limit,
     clear_session_cookie,
     create_server_session,
+    enforce_csrf_if_cookie_auth,
     format_jurisdiction_label,
     generate_temp_password,
     generate_unique_officer_id,
@@ -285,6 +286,9 @@ def gov_login():
 def gov_logout():
     sess, user = resolve_authenticated_session()
     if sess:
+        csrf_err = enforce_csrf_if_cookie_auth(sess, user)
+        if csrf_err is not None:
+            return csrf_err
         sess.revoked_at = gov_utcnow()
         db.session.commit()
         log_gov_audit(

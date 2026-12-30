@@ -69,8 +69,8 @@ SIGNATURE_FLIP_OFFSETS = [0, 1, 15, 64, 255, 512, 1024, 2048, 3000, 3308]
 
 
 @pytest.mark.parametrize("field_name,tampered_value", FIELD_TAMPER_CASES)
-def test_direct_db_field_tamper_rejected(client, app, sample_record_payload, field_name, tampered_value):
-    reg_id = client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
+def test_direct_db_field_tamper_rejected(client, vro_client, app, sample_record_payload, field_name, tampered_value):
+    reg_id = vro_client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
 
     # Simulate privileged unauthorized SQLite modification
     with app.app_context():
@@ -88,8 +88,8 @@ def test_direct_db_field_tamper_rejected(client, app, sample_record_payload, fie
 
 
 @pytest.mark.parametrize("offset", SIGNATURE_FLIP_OFFSETS)
-def test_signature_bitflip_tamper_rejected(client, app, sample_record_payload, offset):
-    reg_id = client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
+def test_signature_bitflip_tamper_rejected(client, vro_client, app, sample_record_payload, offset):
+    reg_id = vro_client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
 
     # Flip 1 bit in stored ML-DSA-65 signature without modifying the land record
     with app.app_context():
@@ -109,12 +109,12 @@ def test_signature_bitflip_tamper_rejected(client, app, sample_record_payload, o
     assert report["record_status"] == "FAILED"
 
 
-def test_rehashed_record_without_valid_signature_still_rejected(client, app, sample_record_payload):
+def test_rehashed_record_without_valid_signature_still_rejected(client, vro_client, app, sample_record_payload):
     """Even if an attacker updates BOTH the field AND sha256_hash in SQLite,
     ML-DSA-65 signature verification MUST fail."""
     from app.crypto.canonicalize import compute_record_integrity_bundle
 
-    reg_id = client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
+    reg_id = vro_client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
 
     with app.app_context():
         rec = LandRecord.query.filter_by(registry_id=reg_id).first()
@@ -131,10 +131,10 @@ def test_rehashed_record_without_valid_signature_still_rejected(client, app, sam
     assert report["signature_valid"] is False
 
 
-def test_tamper_simulation_does_not_alter_database_record(client, sample_record_payload):
-    reg_id = client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
+def test_tamper_simulation_does_not_alter_database_record(client, vro_client, sample_record_payload):
+    reg_id = vro_client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
 
-    sim = client.post(
+    sim = vro_client.post(
         f"/api/records/{reg_id}/tamper-simulation",
         json={"field": "land_area", "tampered_value": "99999"},
     )

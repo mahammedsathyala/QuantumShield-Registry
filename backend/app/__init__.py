@@ -65,6 +65,7 @@ def _ensure_sqlite_columns() -> None:
             "identity_ref_last4": "ALTER TABLE gov_users ADD COLUMN identity_ref_last4 VARCHAR(8)",
             "activated_by_id": "ALTER TABLE gov_users ADD COLUMN activated_by_id INTEGER",
             "activated_at": "ALTER TABLE gov_users ADD COLUMN activated_at DATETIME",
+            "is_judge_account": "ALTER TABLE gov_users ADD COLUMN is_judge_account BOOLEAN DEFAULT 0",
         },
     }
     with db.engine.begin() as conn:

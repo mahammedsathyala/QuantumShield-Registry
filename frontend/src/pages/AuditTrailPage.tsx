@@ -4,6 +4,7 @@ import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStat
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { useGovAuth } from "../context/GovAuthContext";
 import { api } from "../services/api";
 import type {
   AuditChainIntegrity,
@@ -15,6 +16,8 @@ import type {
 import { downloadJsonFile, formatDateTime } from "../utils/format";
 
 export const AuditTrailPage: React.FC = () => {
+  const { user } = useGovAuth();
+  const isStateHq = user?.role === "STATE_HQ";
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [checkpoints, setCheckpoints] = useState<AuditCheckpoint[]>([]);
   const [integrity, setIntegrity] = useState<AuditChainIntegrity | null>(null);
@@ -114,38 +117,40 @@ export const AuditTrailPage: React.FC = () => {
         imageAlt="Hash-linked ledger blocks and cryptographic checkpoint seal illustration"
         badge="Append-Only Triggers"
         actions={
-          <>
-            <button
-              type="button"
-              onClick={async () => {
-                setSimulatingRewrite(true);
-                setError(null);
-                try {
-                  const res = await api.simulateAuditRewrite();
-                  setRewriteSim(res);
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Rewrite simulation failed.");
-                } finally {
-                  setSimulatingRewrite(false);
-                }
-              }}
-              disabled={simulatingRewrite || checkpoints.length === 0}
-              className="btn-danger text-xs"
-              title="Simulates full DB history rewrite in memory without altering SQLite"
-            >
-              <ShieldAlert className="h-4 w-4" />
-              {simulatingRewrite ? "Simulating..." : "Simulate DB Rewrite Attack"}
-            </button>
-            <button
-              type="button"
-              onClick={handleCreateCheckpoint}
-              disabled={checkpointing || !integrity || integrity.total_events === 0}
-              className="btn-primary text-xs"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              {checkpointing ? "Signing Head..." : "Create Signed Checkpoint"}
-            </button>
-          </>
+          isStateHq ? (
+            <>
+              <button
+                type="button"
+                onClick={async () => {
+                  setSimulatingRewrite(true);
+                  setError(null);
+                  try {
+                    const res = await api.simulateAuditRewrite();
+                    setRewriteSim(res);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Rewrite simulation failed.");
+                  } finally {
+                    setSimulatingRewrite(false);
+                  }
+                }}
+                disabled={simulatingRewrite || checkpoints.length === 0}
+                className="btn-danger text-xs"
+                title="Simulates full DB history rewrite in memory without altering the audit log"
+              >
+                <ShieldAlert className="h-4 w-4" />
+                {simulatingRewrite ? "Simulating..." : "Simulate DB Rewrite Attack"}
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateCheckpoint}
+                disabled={checkpointing || !integrity || integrity.total_events === 0}
+                className="btn-primary text-xs"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                {checkpointing ? "Signing Head..." : "Create Signed Checkpoint"}
+              </button>
+            </>
+          ) : undefined
         }
       />
 

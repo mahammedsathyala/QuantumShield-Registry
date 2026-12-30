@@ -28,6 +28,7 @@ import { HashDisplay } from "../components/HashDisplay";
 import { StatCard } from "../components/StatCard";
 import { StatusBadge } from "../components/StatusBadge";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { useGovAuth } from "../context/GovAuthContext";
 import { api } from "../services/api";
 import type { DashboardSummary } from "../types/registry";
 import { formatDateTime } from "../utils/format";
@@ -41,6 +42,9 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export const OverviewPage: React.FC = () => {
+  const { user } = useGovAuth();
+  const canRegister = user?.role === "VRO";
+  const canSeed = user?.role === "STATE_HQ";
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,10 +100,12 @@ export const OverviewPage: React.FC = () => {
         badge="Live SQLite Metrics"
         actions={
           <>
-            <Link to="/register" className="btn-primary">
-              <FilePlus2 className="h-4 w-4" />
-              Register Record
-            </Link>
+            {canRegister && (
+              <Link to="/register" className="btn-primary">
+                <FilePlus2 className="h-4 w-4" />
+                Register Record
+              </Link>
+            )}
             <Link
               to="/verify"
               className="inline-flex items-center gap-2 rounded-md border border-blue-400/35 bg-[#07193c]/80 px-4 py-2 text-sm font-medium text-white hover:bg-blue-900/60 transition-colors backdrop-blur-sm"
@@ -107,15 +113,17 @@ export const OverviewPage: React.FC = () => {
               <ShieldCheck className="h-4 w-4" />
               Verify Title
             </Link>
-            <button
-              type="button"
-              onClick={handleSeedDemo}
-              disabled={seeding}
-              className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-blue-950/75 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors disabled:opacity-50 backdrop-blur-sm"
-            >
-              <Sparkles className="h-4 w-4" />
-              {seeding ? "Loading Sample Data..." : "Load Sample Data"}
-            </button>
+            {canSeed && (
+              <button
+                type="button"
+                onClick={handleSeedDemo}
+                disabled={seeding}
+                className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-blue-950/75 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors disabled:opacity-50 backdrop-blur-sm"
+              >
+                <Sparkles className="h-4 w-4" />
+                {seeding ? "Loading Sample Data..." : "Load Sample Data"}
+              </button>
+            )}
           </>
         }
       />
@@ -165,14 +173,18 @@ export const OverviewPage: React.FC = () => {
           description="Register a new synthetic land parcel or load the sample synthetic dataset to inspect live SHA-256 hashing, ML-DSA-65 signatures, charts, and audit logs."
           action={
             <div className="flex flex-wrap justify-center gap-3">
-              <Link to="/register" className="btn-primary">
-                <FilePlus2 className="h-4 w-4" />
-                Register First Record
-              </Link>
-              <button type="button" onClick={handleSeedDemo} disabled={seeding} className="btn-secondary">
-                <Sparkles className="h-4 w-4" />
-                {seeding ? "Seeding..." : "Load 6 Sample Records"}
-              </button>
+              {canRegister && (
+                <Link to="/register" className="btn-primary">
+                  <FilePlus2 className="h-4 w-4" />
+                  Register First Record
+                </Link>
+              )}
+              {canSeed && (
+                <button type="button" onClick={handleSeedDemo} disabled={seeding} className="btn-secondary">
+                  <Sparkles className="h-4 w-4" />
+                  {seeding ? "Seeding..." : "Load 6 Sample Records"}
+                </button>
+              )}
             </div>
           }
         />

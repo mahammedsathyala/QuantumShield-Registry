@@ -448,6 +448,7 @@ def verify_land_record(
     registry_id: str,
     source: str = "API",
     version_no: int | None = None,
+    include_unmasked_record: bool = False,
 ) -> tuple[dict, int]:
     """Cryptographically verify a land record (current or historical version).
 
@@ -731,7 +732,6 @@ def verify_land_record(
         "land_unit": record.land_unit,
         "land_classification": record.land_classification,
         "registration_date": record.registration_date,
-        "document_reference_number": record.document_reference_number,
         "current_version": record.current_version,
         "verified_version": target_version_no,
         "is_superseded": is_historical,
@@ -770,7 +770,7 @@ def verify_land_record(
         "failure_reason": reason_text,
         "verified_at": verified_at.isoformat(),
         "public_summary": public_summary,
-        "record": None if source == "QR" else record.to_dict(include_details=False),
+        "record": record.to_dict(include_details=False) if (include_unmasked_record and source != "QR") else None,
         "legal_disclaimer": (
             "This check confirms cryptographic data integrity since signing time only, "
             "not legal land ownership validation or government database endorsement."

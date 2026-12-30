@@ -31,6 +31,7 @@ export interface GovUser {
   identity_ref_masked: string | null;
   activated_at: string | null;
   is_demo_account: boolean;
+  is_judge_account?: boolean;
   locked_until: string | null;
   last_login_at: string | null;
   created_at: string | null;
@@ -205,6 +206,17 @@ export function getRoleDashboardPath(role?: GovRoleCode | null): string {
 }
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+let inMemoryCsrfToken: string | null = null;
+
+export function getCsrfToken(): string | null {
+  return inMemoryCsrfToken;
+}
+
+export function setCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token;
+}
 
 export class GovApiError extends Error {
   status: number;
@@ -218,11 +230,17 @@ export class GovApiError extends Error {
 }
 
 async function govFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const method = (options?.method || "GET").toUpperCase();
   const isFormData = options?.body instanceof FormData;
+  const csrfHeaders: Record<string, string> =
+    MUTATING_METHODS.has(method) && inMemoryCsrfToken
+      ? { "X-CSRF-Token": inMemoryCsrfToken }
+      : {};
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     headers: {
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
+      ...csrfHeaders,
       ...(options?.headers || {}),
     },
     ...options,
@@ -239,8 +257,8 @@ async function govFetch<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const govApi = {
-  login: (identifier: string, password: string, expectedRole?: GovRoleCode) =>
-    govFetch<{
+  login: async (identifier: string, password: string, expectedRole?: GovRoleCode) => {
+    const res = await govFetch<{
       message: string;
       user: GovUser;
       must_change_password: boolean;
@@ -255,7 +273,10 @@ export const govApi = {
         password,
         ...(expectedRole ? { expected_role: expectedRole } : {}),
       }),
-    }),
+    });
+    if (res.csrf_token) setCsrfToken(res.csrf_token);
+    return res;
+  },
 
   changePassword: (current_password: string, new_password: string) =>
     govFetch<{ message: string; redirect_to: string }>("/api/gov/auth/change-password", {
@@ -263,15 +284,24 @@ export const govApi = {
       body: JSON.stringify({ current_password, new_password }),
     }),
 
-  logout: () => govFetch<{ message: string }>("/api/gov/auth/logout", { method: "POST" }),
+  logout: async () => {
+    try {
+      return await govFetch<{ message: string }>("/api/gov/auth/logout", { method: "POST" });
+    } finally {
+      setCsrfToken(null);
+    }
+  },
 
-  me: () =>
-    govFetch<{
+  me: async () => {
+    const res = await govFetch<{
       user: GovUser;
       csrf_token: string;
       expires_at: string;
       unread_notifications: number;
-    }>("/api/gov/auth/me"),
+    }>("/api/gov/auth/me");
+    if (res.csrf_token) setCsrfToken(res.csrf_token);
+    return res;
+  },
 
   forgotPassword: (payload: {
     officer_id: string;

@@ -91,8 +91,8 @@ def test_mldsa65_rejects_wrong_key_and_corrupted_inputs():
     assert verify_signature(b"short", sig, msg, context=ctx) is False
 
 
-def test_no_private_key_in_public_key_database_table(app, client, sample_record_payload):
-    resp = client.post("/api/records", json=sample_record_payload)
+def test_no_private_key_in_public_key_database_table(app, vro_client, sample_record_payload):
+    resp = vro_client.post("/api/records", json=sample_record_payload)
     assert resp.status_code == 201
     text = json.dumps(resp.get_json()).lower()
     assert "private_key" not in text
@@ -100,7 +100,7 @@ def test_no_private_key_in_public_key_database_table(app, client, sample_record_
     assert "seed_b64" not in text
 
     # Also verify /api/crypto/status never leaks seed
-    status_resp = client.get("/api/crypto/status")
+    status_resp = vro_client.get("/api/crypto/status")
     assert status_resp.status_code == 200
     status_text = json.dumps(status_resp.get_json()).lower()
     assert "encrypted_seed" not in status_text

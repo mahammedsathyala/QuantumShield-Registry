@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -184,6 +185,9 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 # In-memory sliding-window IP rate limiter (thread-safe)
 _rate_lock = threading.Lock()
 _login_attempts_by_ip: dict[str, list[float]] = {}
+_public_rate_buckets: dict[tuple[str, str], list[float]] = {}
+
+MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def hash_password(plain: str) -> str:
@@ -242,6 +246,24 @@ def check_login_rate_limit(ip: str | None = None) -> tuple[bool, int]:
         return True, 0
 
 
+def check_public_rate_limit(scope: str, max_attempts: int, window_seconds: int, ip: str | None = None) -> tuple[bool, int]:
+    """Per-(scope, IP) sliding-window rate limiter for public verification endpoints."""
+    if current_app.config.get("DISABLE_PUBLIC_RATE_LIMIT"):
+        return True, 0
+    key = (scope, ip or client_ip())
+    now = time.time()
+    cutoff = now - window_seconds
+    with _rate_lock:
+        recent = [t for t in _public_rate_buckets.get(key, []) if t >= cutoff]
+        if len(recent) >= max_attempts:
+            retry_after = max(1, int(window_seconds - (now - recent[0])))
+            _public_rate_buckets[key] = recent
+            return False, retry_after
+        recent.append(now)
+        _public_rate_buckets[key] = recent
+        return True, 0
+
+
 def reset_ip_rate_limit(ip: str | None = None) -> None:
     key = ip or client_ip()
     with _rate_lock:
@@ -251,6 +273,7 @@ def reset_ip_rate_limit(ip: str | None = None) -> None:
 def clear_all_rate_limits() -> None:
     with _rate_lock:
         _login_attempts_by_ip.clear()
+        _public_rate_buckets.clear()
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -304,21 +327,52 @@ def clear_session_cookie(response):
     return response
 
 
-def _extract_raw_session_token() -> str | None:
+def _extract_raw_session_token() -> tuple[str | None, str | None]:
     cookie_tok = request.cookies.get(SESSION_COOKIE_NAME)
     if cookie_tok:
-        return cookie_tok.strip()
+        return cookie_tok.strip(), "cookie"
     hdr_tok = request.headers.get("X-Gov-Session")
     if hdr_tok:
-        return hdr_tok.strip()
+        return hdr_tok.strip(), "header"
     auth = (request.headers.get("Authorization") or "").strip()
     if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
+        return auth[7:].strip(), "header"
+    return None, None
+
+
+def enforce_csrf_if_cookie_auth(sess: GovSession, user: GovUser | None = None):
+    """Validate X-CSRF-Token on all cookie-authenticated mutating requests."""
+    if request.method.upper() not in MUTATING_METHODS:
+        return None
+    if getattr(g, "gov_auth_source", None) != "cookie":
+        return None
+    provided = (request.headers.get("X-CSRF-Token") or "").strip()
+    expected = sess.csrf_token or ""
+    if not provided or not expected or not hmac.compare_digest(provided, expected):
+        log_gov_audit(
+            action="CSRF_VALIDATION_FAILED",
+            target_type="ENDPOINT",
+            target_id=request.path,
+            outcome="DENIED",
+            actor=user,
+            details={"method": request.method.upper()},
+            commit=True,
+        )
+        return (
+            jsonify(
+                {
+                    "error_code": "CSRF_INVALID",
+                    "error": "Missing or invalid X-CSRF-Token header for cookie-authenticated request.",
+                }
+            ),
+            403,
+        )
     return None
 
 
 def resolve_authenticated_session() -> tuple[GovSession | None, GovUser | None]:
-    raw_token = _extract_raw_session_token()
+    raw_token, auth_source = _extract_raw_session_token()
+    g.gov_auth_source = None
     if not raw_token:
         return None, None
     tok_hash = hash_token(raw_token)
@@ -337,6 +391,7 @@ def resolve_authenticated_session() -> tuple[GovSession | None, GovUser | None]:
         return None, None
     sess.last_seen_at = now
     db.session.commit()
+    g.gov_auth_source = auth_source
     return sess, user
 
 
@@ -535,6 +590,9 @@ def gov_require_auth(fn=None, *, allow_password_change_pending: bool = False):
                     ),
                     403,
                 )
+            csrf_err = enforce_csrf_if_cookie_auth(sess, user)
+            if csrf_err is not None:
+                return csrf_err
             g.gov_session = sess
             g.gov_user = user
             return func(*args, **kwargs)

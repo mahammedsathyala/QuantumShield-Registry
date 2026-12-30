@@ -3,9 +3,12 @@ import { AlertTriangle, CheckCircle2, Settings, Shield, Sparkles } from "lucide-
 import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { TabHeroBanner } from "../components/TabHeroBanner";
-import { api, setStoredRoleToken } from "../services/api";
+import { useGovAuth } from "../context/GovAuthContext";
+import { api } from "../services/api";
 
 export const SettingsPage: React.FC = () => {
+  const { user } = useGovAuth();
+  const isStateHq = user?.role === "STATE_HQ";
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof api.getSettings>> | null>(null);
   const [roleState, setRoleState] = useState<Awaited<ReturnType<typeof api.getAuthRoles>> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,75 +130,49 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Governance Role (RBAC) Session Switcher */}
+      {/* Authenticated Session & Role Matrix */}
       {roleState && (
         <div className="panel p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Shield className="h-4 w-4 text-blue-600" />
               <h3 className="text-sm font-semibold text-slate-900">
-                Governance Role Session (RBAC)
+                Authenticated Session &amp; Role Permissions
               </h3>
             </div>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
-                roleState.auth_enforced
-                  ? "bg-blue-50 text-blue-700 border-blue-200"
-                  : "bg-slate-100 text-slate-700 border-slate-200"
-              }`}
-            >
-              {roleState.auth_enforced ? "ENFORCED (QS_AUTH_ENFORCED=true)" : "OPEN PROTOTYPE MODE"}
+            <span className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold border bg-blue-50 text-blue-700 border-blue-200">
+              SERVER-ENFORCED (DB SESSIONS + CSRF)
             </span>
           </div>
           <p className="text-xs text-slate-500">
-            Issue an HMAC-SHA256 signed role token stored locally in your browser. Enable strict
-            server enforcement anytime by launching Flask with{" "}
-            <code>QS_AUTH_ENFORCED=true</code>.
+            Signed in as <strong className="font-mono text-slate-800">{user?.username}</strong> (
+            <strong className="font-mono text-blue-700">{user?.role}</strong>
+            {user?.is_judge_account ? " • Judge Account — key rotation/revocation disabled" : ""}
+            ). Direct self-issued role tokens are disabled; sign out and sign in via{" "}
+            <code>/login</code> to switch roles.
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {roleState.roles.map((r) => {
-              const active = roleState.current_actor?.role === r.role;
+              const active = user?.role === r.role;
               return (
-                <button
+                <div
                   key={r.role}
-                  type="button"
-                  onClick={async () => {
-                    const session = await api.createAuthSession(r.role, `Session ${r.role}`);
-                    setStoredRoleToken(session.token);
-                    setSeedMsg(`Active role token switched to ${session.role}.`);
-                    await load();
-                  }}
-                  className={`text-left p-3 rounded-md border text-xs transition-colors ${
-                    active
-                      ? "border-blue-500 bg-blue-50"
-                      : "border-slate-200 bg-white hover:border-blue-300"
+                  className={`text-left p-3 rounded-md border text-xs ${
+                    active ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-slate-50/50"
                   }`}
                 >
                   <p className="font-mono font-bold text-slate-900">
-                    {r.role} {active && "(Active)"}
+                    {r.role} {active && "(Current Session)"}
                   </p>
                   <p className="text-slate-600 mt-1">{r.description}</p>
-                </button>
+                </div>
               );
             })}
           </div>
-          {roleState.current_actor && (
-            <button
-              type="button"
-              onClick={async () => {
-                setStoredRoleToken(null);
-                setSeedMsg("Role token cleared.");
-                await load();
-              }}
-              className="btn-secondary text-xs"
-            >
-              Clear Active Role Token
-            </button>
-          )}
         </div>
       )}
 
-      {/* Sample Data Utility */}
+      {/* Sample Data Utility (STATE_HQ only) */}
       <div className="panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Synthetic Sample Dataset</h3>
@@ -209,10 +186,16 @@ export const SettingsPage: React.FC = () => {
             </p>
           )}
         </div>
-        <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs shrink-0">
-          <Sparkles className="h-4 w-4" />
-          {seeding ? "Seeding..." : "Load Sample Data"}
-        </button>
+        {isStateHq ? (
+          <button type="button" onClick={handleSeed} disabled={seeding} className="btn-primary text-xs shrink-0">
+            <Sparkles className="h-4 w-4" />
+            {seeding ? "Seeding..." : "Load Sample Data"}
+          </button>
+        ) : (
+          <span className="rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-medium text-slate-600 shrink-0">
+            State HQ only
+          </span>
+        )}
       </div>
 
       {/* Limitations */}

@@ -5,10 +5,12 @@ import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStat
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { useGovAuth } from "../context/GovAuthContext";
 import { api } from "../services/api";
 import type { LandRecord, Pagination } from "../types/registry";
 
 export const RecordsPage: React.FC = () => {
+  const { user } = useGovAuth();
   const [records, setRecords] = useState<LandRecord[]>([]);
   const [districts, setDistricts] = useState<string[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
@@ -85,10 +87,12 @@ export const RecordsPage: React.FC = () => {
         imageAlt="Structured digital land registry records archive vault illustration"
         badge="Canonicalized SHA-256"
         actions={
-          <Link to="/register" className="btn-primary shrink-0">
-            <FilePlus2 className="h-4 w-4" />
-            New Record
-          </Link>
+          user?.role === "VRO" ? (
+            <Link to="/register" className="btn-primary shrink-0">
+              <FilePlus2 className="h-4 w-4" />
+              New Record
+            </Link>
+          ) : undefined
         }
       />
 

@@ -139,19 +139,82 @@ export const App: React.FC = () => {
             />
           </Route>
 
-          {/* Main cryptographic registry & verification console */}
+          {/* Cryptographic registry & verification console (public verify/qr-verify; officer routes protected) */}
           <Route element={<AppLayout />}>
-            <Route path="/dashboard" element={<OverviewPage />} />
-            <Route path="/register" element={<RegistrationPage />} />
-            <Route path="/records" element={<RecordsPage />} />
-            <Route path="/records/:registryId" element={<RecordDetailPage />} />
-            <Route path="/transfers" element={<TransfersPage />} />
             <Route path="/verify" element={<VerificationPage />} />
             <Route path="/qr-verify" element={<QrVerificationPage />} />
-            <Route path="/audit" element={<AuditTrailPage />} />
-            <Route path="/crypto" element={<CryptoSecurityPage />} />
-            <Route path="/benchmarks" element={<BenchmarkPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route
+              path="/dashboard"
+              element={
+                <GovProtectedRoute>
+                  <OverviewPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <GovProtectedRoute>
+                  <RegistrationPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/records"
+              element={
+                <GovProtectedRoute>
+                  <RecordsPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/records/:registryId"
+              element={
+                <GovProtectedRoute>
+                  <RecordDetailPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/transfers"
+              element={
+                <GovProtectedRoute>
+                  <TransfersPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/audit"
+              element={
+                <GovProtectedRoute>
+                  <AuditTrailPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/crypto"
+              element={
+                <GovProtectedRoute>
+                  <CryptoSecurityPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/benchmarks"
+              element={
+                <GovProtectedRoute>
+                  <BenchmarkPage />
+                </GovProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <GovProtectedRoute>
+                  <SettingsPage />
+                </GovProtectedRoute>
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

@@ -8,11 +8,13 @@ from flask import Blueprint, current_app, jsonify
 
 from app.audit.audit_service import verify_audit_chain
 from app.models.models import AuditLog, LandRecord, VerificationLog
+from app.utils.auth import require_auth
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
 
 
 @dashboard_bp.get("")
+@require_auth
 def get_dashboard_summary():
     records = LandRecord.query.order_by(LandRecord.created_at.desc()).all()
     total_records = len(records)

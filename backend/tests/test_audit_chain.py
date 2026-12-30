@@ -9,15 +9,15 @@ from app.extensions import db
 from app.models.models import AuditLog
 
 
-def test_audit_chain_valid_after_operations(client, app, sample_record_payload):
-    reg_id = client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
-    client.post(f"/api/records/{reg_id}/verify")
-    client.post(
+def test_audit_chain_valid_after_operations(vro_client, app, sample_record_payload):
+    reg_id = vro_client.post("/api/records", json=sample_record_payload).get_json()["record"]["registry_id"]
+    vro_client.post(f"/api/records/{reg_id}/verify")
+    vro_client.post(
         f"/api/records/{reg_id}/tamper-simulation",
         json={"field": "owner_full_name", "tampered_value": "Eve"},
     )
 
-    resp = client.get("/api/audit")
+    resp = vro_client.get("/api/audit")
     assert resp.status_code == 200
     body = resp.get_json()
     assert body["pagination"]["total"] >= 4
@@ -26,8 +26,8 @@ def test_audit_chain_valid_after_operations(client, app, sample_record_payload):
     assert len(body["chain_integrity"]["broken_events"]) == 0
 
 
-def test_audit_chain_detects_modified_event(client, app, sample_record_payload):
-    client.post("/api/records", json=sample_record_payload)
+def test_audit_chain_detects_modified_event(vro_client, app, sample_record_payload):
+    vro_client.post("/api/records", json=sample_record_payload)
 
     with app.app_context():
         # Per SRS 6.7: drop append-only trigger on disposable test DB copy to simulate file tampering
@@ -45,23 +45,23 @@ def test_audit_chain_detects_modified_event(client, app, sample_record_payload):
         assert "current_event_hash_mismatch" in result["broken_events"][0]["issues"]
 
 
-def test_signed_checkpoint_creation_and_external_verification(client, app, sample_record_payload):
-    client.post("/api/records", json=sample_record_payload)
-    cp_resp = client.post("/api/audit/checkpoint")
+def test_signed_checkpoint_creation_and_external_verification(vro_client, state_hq_client, app, sample_record_payload):
+    vro_client.post("/api/records", json=sample_record_payload)
+    cp_resp = state_hq_client.post("/api/audit/checkpoint")
     assert cp_resp.status_code == 201
     cp = cp_resp.get_json()["checkpoint"]
     assert cp["algorithm"] == "ML-DSA-65"
     assert cp["chain_head_hash"]
 
     # Valid external checkpoint passes verification
-    ver_ok = client.post("/api/audit/checkpoint/verify", json=cp)
+    ver_ok = state_hq_client.post("/api/audit/checkpoint/verify", json=cp)
     assert ver_ok.status_code == 200
     assert ver_ok.get_json()["valid"] is True
     assert ver_ok.get_json()["verdict"] == "MATCHED"
 
     # Simulated full-database rewrite: attacker recomputes hash chain with new event hash
     tampered_cp = dict(cp, chain_head_hash="a" * 64)
-    ver_bad_sig = client.post("/api/audit/checkpoint/verify", json=tampered_cp)
+    ver_bad_sig = state_hq_client.post("/api/audit/checkpoint/verify", json=tampered_cp)
     assert ver_bad_sig.status_code == 400
     assert ver_bad_sig.get_json()["verdict"] == "SIGNATURE_INVALID"
 
@@ -72,7 +72,7 @@ def test_signed_checkpoint_creation_and_external_verification(client, app, sampl
         anchor.current_event_hash = "b" * 64
         db.session.commit()
 
-    ver_db_rewrite = client.post("/api/audit/checkpoint/verify", json=cp)
+    ver_db_rewrite = state_hq_client.post("/api/audit/checkpoint/verify", json=cp)
     assert ver_db_rewrite.status_code == 400
     assert ver_db_rewrite.get_json()["signature_valid"] is True
     assert ver_db_rewrite.get_json()["head_matches_database"] is False

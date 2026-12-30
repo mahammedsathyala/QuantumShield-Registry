@@ -16,8 +16,11 @@ import type {
   VerificationReport,
 } from "../types/registry";
 
+import { getCsrfToken } from "./govApi";
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
 const ROLE_TOKEN_KEY = "qs_role_token";
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export function getStoredRoleToken(): string | null {
   try {
@@ -48,11 +51,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const roleToken = getStoredRoleToken();
+  const method = (options?.method || "GET").toUpperCase();
+  const csrfToken = MUTATING_METHODS.has(method) ? getCsrfToken() : null;
   const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(roleToken ? { "X-QS-Role-Token": roleToken } : {}),
+      ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
       ...(options?.headers || {}),
     },
     ...options,
@@ -132,9 +137,14 @@ export const api = {
     version?: number
   ): Promise<VerificationReport> => {
     // /verify returns 404 JSON body for NOT_FOUND which is a valid verification report state
+    const csrfToken = getCsrfToken();
     const res = await fetch(`${API_BASE}/api/records/${encodeURIComponent(registryId)}/verify`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+      },
       body: JSON.stringify({
         source,
         ...(version !== undefined ? { version } : {}),
@@ -154,6 +164,7 @@ export const api = {
     form.append("file", file);
     const res = await fetch(`${API_BASE}/api/records/verify-qr-upload`, {
       method: "POST",
+      credentials: "include",
       body: form,
     });
     const data = await res.json().catch(() => ({}));

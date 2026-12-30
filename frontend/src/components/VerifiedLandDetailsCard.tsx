@@ -42,7 +42,7 @@ export const VerifiedLandDetailsCard: React.FC<VerifiedLandDetailsCardProps> = (
   const unit = rec?.land_unit || pub?.land_unit || "";
   const classification = rec?.land_classification || pub?.land_classification || "—";
   const regDate = rec?.registration_date || pub?.registration_date || "—";
-  const docRef = rec?.document_reference_number || pub?.document_reference_number || "—";
+  const docRef = rec?.document_reference_number || pub?.document_reference_number || null;
   const verifiedVer = report.version ?? pub?.verified_version ?? rec?.current_version ?? 1;
   const latestVer = report.latest_version ?? pub?.current_version ?? rec?.current_version ?? 1;
 
@@ -148,12 +148,14 @@ export const VerifiedLandDetailsCard: React.FC<VerifiedLandDetailsCardProps> = (
           <p className="font-mono font-semibold text-slate-900 mt-0.5">{regDate}</p>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 col-span-2">
-          <p className="text-[10px] font-semibold uppercase text-slate-500 flex items-center gap-1">
-            <FileText className="h-3 w-3" /> Document Reference Number
-          </p>
-          <p className="font-mono font-semibold text-slate-900 mt-0.5 truncate">{docRef}</p>
-        </div>
+        {docRef && (
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 col-span-2">
+            <p className="text-[10px] font-semibold uppercase text-slate-500 flex items-center gap-1">
+              <FileText className="h-3 w-3" /> Document Reference Number
+            </p>
+            <p className="font-mono font-semibold text-slate-900 mt-0.5 truncate">{docRef}</p>
+          </div>
+        )}
       </div>
 
       {/* Action Footer */}

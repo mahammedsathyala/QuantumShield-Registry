@@ -1,39 +1,60 @@
-"""Lightweight role-based access control (RBAC) for governance console.
+"""Unified DB-backed authentication, RBAC, CSRF, and judge-account guards for /api/*.
 
-Roles:
-- REGISTRAR: Can register land records, create versions, rotate keys, seed sample data.
-- AUDITOR:   Can inspect audit trail, create/verify checkpoints, run rewrite simulation.
-- CITIZEN:   Read-only public verification, QR checks, and offline proof verification.
+All non-public `/api/*` endpoints authenticate against `gov_sessions` (Argon2id +
+HttpOnly cookie or explicit bearer/session header). Unauthenticated role-token
+minting via `POST /api/auth/session` is disabled.
 
-By default (`QS_AUTH_ENFORCED=false`), the prototype runs in open mode
-so all console tabs work out of the box. When
-`QS_AUTH_ENFORCED=true`, protected routes require a valid HMAC-signed role token
-issued by `POST /api/auth/session` (via `Authorization: Bearer <token>` or
-`X-QS-Role-Token` header).
+Role matrix on `/api/*`:
+- VRO:                Register records, create versions, request ownership transfers (+ read).
+- MRO:                Approve or reject pending ownership transfers (+ read).
+- DISTRICT_COLLECTOR: Read-only monitoring across `/api/*`.
+- STATE_HQ:           Read-only monitoring + exclusive key rotate/revoke, demo data seeding,
+                      audit checkpoint creation, and in-memory rewrite simulation.
+                      (Judge `STATE_HQ` accounts are blocked from both key rotation and revocation.)
 """
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import json
-import time
 from functools import wraps
 
-from flask import current_app, g, jsonify, request
+from flask import g, jsonify, request
 
-VALID_ROLES = {"REGISTRAR", "APPROVER", "AUDITOR", "CITIZEN"}
+from app.utils.gov_auth import (
+    enforce_csrf_if_cookie_auth,
+    format_jurisdiction_label,
+    log_gov_audit,
+    resolve_authenticated_session,
+)
+
+VALID_ROLES = {"VRO", "MRO", "DISTRICT_COLLECTOR", "STATE_HQ"}
 ROLE_DESCRIPTIONS = {
-    "REGISTRAR": "Can register new parcels, initiate ownership transfers, and manage signing keys.",
-    "APPROVER": "Can review, approve, or reject pending ownership transfer requests (separation of duties).",
-    "AUDITOR": "Can inspect tamper-evident audit logs, create checkpoints, and simulate rewrites.",
-    "CITIZEN": "Public read-only access for record lookup, QR verification, and offline proof checks.",
+    "VRO": "Registers synthetic land records, creates new versions, and requests ownership transfers.",
+    "MRO": "Approves or rejects pending ownership transfer requests (separation of duties).",
+    "DISTRICT_COLLECTOR": "Read-only monitoring on registry console (district approval workflow remains in /api/gov/*).",
+    "STATE_HQ": "Monitoring plus exclusive key lifecycle, checkpoint creation, sample seeding, and rewrite simulation.",
 }
 
 
+def get_current_actor() -> dict | None:
+    """Return authenticated officer actor dict from `gov_sessions`, or None."""
+    user = getattr(g, "gov_user", None)
+    if user is None:
+        sess, user = resolve_authenticated_session()
+        if sess and user:
+            g.gov_session = sess
+            g.gov_user = user
+    if not user or not user.role:
+        return None
+    return {
+        "role": user.role.code,
+        "actor": user.username,
+        "officer_id": user.employee_code,
+        "is_judge_account": bool(user.is_judge_account),
+    }
+
+
 def get_actor_label(default: str = "system") -> str:
-    """Return authenticated actor label or configured default label for audit logging (SRS NFR-26)."""
+    """Return authenticated actor label or configured default label for audit logging."""
     actor = get_current_actor()
     if actor:
         return f"{actor['role']}:{actor['actor']}"
@@ -41,76 +62,105 @@ def get_actor_label(default: str = "system") -> str:
 
 
 def issue_role_token(role: str, actor_name: str, ttl_seconds: int = 8 * 3600) -> str:
-    """Issue a compact HMAC-SHA256 signed role token."""
-    normalized = role.strip().upper()
-    if normalized not in VALID_ROLES:
-        raise ValueError(f"Unsupported role '{role}'. Must be one of: {', '.join(sorted(VALID_ROLES))}.")
-
-    payload = {
-        "role": normalized,
-        "actor": (actor_name or normalized.title()).strip()[:80],
-        "exp": int(time.time()) + ttl_seconds,
-    }
-    raw = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii")
-    secret = current_app.config["SECRET_KEY"].encode("utf-8")
-    sig = hmac.new(secret, raw.encode("ascii"), hashlib.sha256).hexdigest()
-    return f"{raw}.{sig}"
+    """Disabled: direct self-issued role tokens are no longer allowed."""
+    raise PermissionError("Direct role-token minting is disabled. Authenticate via POST /api/gov/auth/login.")
 
 
 def verify_role_token(token: str) -> dict | None:
-    """Verify HMAC-SHA256 signature and expiration of a role token."""
-    try:
-        raw, sig = token.split(".", 1)
-        secret = current_app.config["SECRET_KEY"].encode("utf-8")
-        expected = hmac.new(secret, raw.encode("ascii"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected):
-            return None
-        payload = json.loads(base64.urlsafe_b64decode(raw.encode("ascii")).decode("utf-8"))
-        if int(payload.get("exp", 0)) < int(time.time()):
-            return None
-        if payload.get("role") not in VALID_ROLES:
-            return None
-        return payload
-    except Exception:
-        return None
+    """Deprecated compatibility stub; always returns None."""
+    return None
 
 
-def get_current_actor() -> dict | None:
-    auth_header = (request.headers.get("Authorization") or "").strip()
-    token = ""
-    if auth_header.lower().startswith("bearer "):
-        token = auth_header[7:].strip()
-    elif request.headers.get("X-QS-Role-Token"):
-        token = request.headers.get("X-QS-Role-Token", "").strip()
-    if not token:
-        return None
-    return verify_role_token(token)
-
-
-def require_roles(*allowed_roles: str):
-    """Decorator enforcing RBAC when `AUTH_ENFORCED=True`."""
+def require_roles(*allowed_roles: str, block_judge: bool = False):
+    """Always enforce DB-backed `gov_sessions` auth, CSRF (if cookie), role checks, and judge blocks."""
     allowed = {r.upper() for r in allowed_roles}
 
     def decorator(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
-            actor = get_current_actor()
-            g.actor = actor
-            if not current_app.config.get("AUTH_ENFORCED", False):
-                return fn(*args, **kwargs)
-            if not actor:
-                return jsonify({"error": "Authentication required. Obtain a role token via POST /api/auth/session."}), 401
-            if actor["role"] not in allowed:
+            sess, user = resolve_authenticated_session()
+            if not sess or not user:
                 return (
                     jsonify(
                         {
-                            "error": f"Forbidden: role '{actor['role']}' lacks permission. Required: {', '.join(sorted(allowed))}."
+                            "error_code": "AUTH_REQUIRED",
+                            "error": "Authentication required. Please sign in via /login.",
+                        }
+                    ),
+                    401,
+                )
+            if user.must_change_password:
+                return (
+                    jsonify(
+                        {
+                            "error_code": "PASSWORD_CHANGE_REQUIRED",
+                            "error": "You must change your temporary password before accessing the API.",
                         }
                     ),
                     403,
                 )
+            csrf_err = enforce_csrf_if_cookie_auth(sess, user)
+            if csrf_err is not None:
+                return csrf_err
+
+            role_code = user.role.code if user.role else ""
+            if allowed and role_code not in allowed:
+                log_gov_audit(
+                    action="UNAUTHORIZED_ACCESS_ATTEMPT",
+                    target_type="ENDPOINT",
+                    target_id=request.path,
+                    outcome="DENIED",
+                    actor=user,
+                    jurisdiction_scope=format_jurisdiction_label(user),
+                    details={"allowed_roles": sorted(allowed), "actual_role": role_code},
+                    commit=True,
+                )
+                return (
+                    jsonify(
+                        {
+                            "error_code": "FORBIDDEN",
+                            "error": f"Forbidden: role '{role_code}' lacks permission. Required: {', '.join(sorted(allowed))}.",
+                        }
+                    ),
+                    403,
+                )
+
+            if block_judge and bool(user.is_judge_account):
+                log_gov_audit(
+                    action="JUDGE_ACTION_BLOCKED",
+                    target_type="ENDPOINT",
+                    target_id=request.path,
+                    outcome="DENIED",
+                    actor=user,
+                    jurisdiction_scope=format_jurisdiction_label(user),
+                    details={"reason": "judge_account_restricted"},
+                    commit=True,
+                )
+                return (
+                    jsonify(
+                        {
+                            "error_code": "JUDGE_ACTION_FORBIDDEN",
+                            "error": "Judge demo accounts are not permitted to rotate or revoke signing keys.",
+                        }
+                    ),
+                    403,
+                )
+
+            g.gov_session = sess
+            g.gov_user = user
+            g.actor = {
+                "role": role_code,
+                "actor": user.username,
+                "officer_id": user.employee_code,
+                "is_judge_account": bool(user.is_judge_account),
+            }
             return fn(*args, **kwargs)
 
         return wrapper
 
     return decorator
+
+
+def require_auth(fn):
+    """Require any active authenticated `gov_sessions` user (+ CSRF on cookie mutations)."""
+    return require_roles()(fn)

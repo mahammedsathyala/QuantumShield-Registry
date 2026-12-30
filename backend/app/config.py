@@ -52,8 +52,13 @@ class Config:
     # Optional signing mode: "mldsa65" (default FIPS 204) or "hybrid" (Ed25519 + ML-DSA-65)
     DEFAULT_SIGNING_MODE = os.environ.get("QS_SIGNING_MODE", "mldsa65")
 
-    # Optional RBAC enforcement (disabled by default in prototype so all endpoints remain easy to explore)
-    AUTH_ENFORCED = os.environ.get("QS_AUTH_ENFORCED", "false").lower() == "true"
+    # Auth enforcement on /api/* (unified DB-backed gov_sessions).
+    AUTH_ENFORCED = os.environ.get("QS_AUTH_ENFORCED", "true").lower() == "true"
+
+    # Rate limits for unauthenticated public verification endpoints (per IP).
+    PUBLIC_VERIFY_RATE_LIMIT = int(os.environ.get("QS_PUBLIC_VERIFY_RATE_LIMIT", "30"))
+    PUBLIC_VERIFY_WINDOW_SECONDS = int(os.environ.get("QS_PUBLIC_VERIFY_WINDOW_SECONDS", "60"))
+    PUBLIC_QR_UPLOAD_RATE_LIMIT = int(os.environ.get("QS_PUBLIC_QR_UPLOAD_RATE_LIMIT", "15"))
 
     # SQLite immutability triggers on record_versions and audit_logs (SRS Section 6.7)
     ENABLE_IMMUTABILITY_TRIGGERS = os.environ.get("QS_IMMUTABILITY_TRIGGERS", "true").lower() == "true"

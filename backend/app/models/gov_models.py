@@ -123,6 +123,7 @@ class GovUser(_TypedModelInitMixin, db.Model):
     last_login_at = db.Column(db.DateTime(timezone=True), nullable=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("gov_users.id"), nullable=True)
     is_demo_account = db.Column(db.Boolean, nullable=False, default=False)
+    is_judge_account = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=gov_utcnow)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=gov_utcnow, onupdate=gov_utcnow)
 
@@ -167,6 +168,7 @@ class GovUser(_TypedModelInitMixin, db.Model):
             "identity_ref_masked": self.identity_ref_last4,
             "activated_at": _as_iso(self.activated_at),
             "is_demo_account": self.is_demo_account,
+            "is_judge_account": bool(self.is_judge_account),
             "locked_until": _as_iso(self.locked_until),
             "last_login_at": _as_iso(self.last_login_at),
             "created_at": _as_iso(self.created_at),

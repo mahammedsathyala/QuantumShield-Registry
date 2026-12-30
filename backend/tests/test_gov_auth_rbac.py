@@ -7,6 +7,8 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
+
 from app.extensions import db
 from app.models.gov_models import (
     GovAuditLog,
@@ -16,6 +18,49 @@ from app.models.gov_models import (
     gov_utcnow,
 )
 from app.utils.gov_auth import clear_all_rate_limits
+
+
+class _AutoCsrfTestClient:
+    """Tracks the session csrf_token returned by login and attaches X-CSRF-Token on cookie mutations."""
+
+    def __init__(self, inner):
+        self._inner = inner
+        self.csrf_token: str | None = None
+
+    def _call(self, method: str, *args, **kwargs):
+        if method in {"POST", "PUT", "PATCH", "DELETE"} and self.csrf_token:
+            headers = dict(kwargs.get("headers") or {})
+            headers.setdefault("X-CSRF-Token", self.csrf_token)
+            kwargs = dict(kwargs, headers=headers)
+        resp = getattr(self._inner, method.lower())(*args, **kwargs)
+        path = args[0] if args else ""
+        if path == "/api/gov/auth/login" and resp.status_code == 200:
+            body = resp.get_json(silent=True) or {}
+            if body.get("csrf_token"):
+                self.csrf_token = body["csrf_token"]
+        elif path == "/api/gov/auth/logout" and resp.status_code == 200:
+            self.csrf_token = None
+        return resp
+
+    def get(self, *args, **kwargs):
+        return self._call("GET", *args, **kwargs)
+
+    def post(self, *args, **kwargs):
+        return self._call("POST", *args, **kwargs)
+
+    def put(self, *args, **kwargs):
+        return self._call("PUT", *args, **kwargs)
+
+    def patch(self, *args, **kwargs):
+        return self._call("PATCH", *args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        return self._call("DELETE", *args, **kwargs)
+
+
+@pytest.fixture()
+def client(app):
+    return _AutoCsrfTestClient(app.test_client())
 
 
 def _load_demo_creds(app) -> dict[str, dict]:

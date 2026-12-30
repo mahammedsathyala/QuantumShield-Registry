@@ -3,11 +3,15 @@ import { useSearchParams } from "react-router-dom";
 import { ArrowRightLeft, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { EmptyState, ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { useGovAuth } from "../context/GovAuthContext";
 import { api, ApiError } from "../services/api";
 import type { LandRecord, OwnershipTransfer } from "../types/registry";
 import { formatDateTime } from "../utils/format";
 
 export const TransfersPage: React.FC = () => {
+  const { user } = useGovAuth();
+  const canRequest = user?.role === "VRO";
+  const canDecide = user?.role === "MRO";
   const [searchParams] = useSearchParams();
   const initialId = searchParams.get("id") || "";
 
@@ -124,7 +128,8 @@ export const TransfersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Initiate Transfer Form */}
+      {/* Initiate Transfer Form (VRO only) */}
+      {canRequest ? (
       <form onSubmit={handleSubmit} className="panel">
         <div className="panel-header">
           <div className="flex items-center gap-2">
@@ -217,6 +222,13 @@ export const TransfersPage: React.FC = () => {
           </div>
         </div>
       </form>
+      ) : (
+        <div className="panel px-5 py-4 text-xs text-slate-600 bg-slate-50/70">
+          Only <strong>VRO</strong> accounts can initiate ownership transfer requests. Your role (
+          <strong className="font-mono">{user?.role}</strong>) has{" "}
+          {canDecide ? "approval/rejection" : "read-only monitoring"} access on this page.
+        </div>
+      )}
 
       {/* Pending Queue */}
       <div className="panel overflow-hidden">
@@ -255,31 +267,37 @@ export const TransfersPage: React.FC = () => {
                     (Transfer Date: {t.transfer_date} • Requested by: {t.requested_by})
                   </span>
                 </p>
-                <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-                  <input
-                    type="text"
-                    className="form-input flex-1 text-xs"
-                    placeholder="Reason / remarks (required when rejecting)..."
-                    value={rejectReasons[t.transaction_id] || ""}
-                    onChange={(e) =>
-                      setRejectReasons((prev) => ({ ...prev, [t.transaction_id]: e.target.value }))
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleDecision(t.transaction_id, "APPROVED")}
-                    className="btn-primary text-xs"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve & Sign New Version
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDecision(t.transaction_id, "REJECTED")}
-                    className="btn-danger text-xs"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Reject
-                  </button>
-                </div>
+                {canDecide ? (
+                  <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                    <input
+                      type="text"
+                      className="form-input flex-1 text-xs"
+                      placeholder="Reason / remarks (required when rejecting)..."
+                      value={rejectReasons[t.transaction_id] || ""}
+                      onChange={(e) =>
+                        setRejectReasons((prev) => ({ ...prev, [t.transaction_id]: e.target.value }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleDecision(t.transaction_id, "APPROVED")}
+                      className="btn-primary text-xs"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve & Sign New Version
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecision(t.transaction_id, "REJECTED")}
+                      className="btn-danger text-xs"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Reject
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Awaiting <strong>MRO</strong> decision (approve or reject).
+                  </p>
+                )}
               </div>
             ))}
           </div>

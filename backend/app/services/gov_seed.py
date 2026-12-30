@@ -191,6 +191,68 @@ DEMO_USERS = [
 ]
 
 
+JUDGE_USERS = [
+    {
+        "username": "judge_vro",
+        "full_name": "Judge Demo VRO (Synthetic)",
+        "email": "judge.vro@demo.quantumshield.local",
+        "employee_code": "JUDGE-VRO-0001",
+        "identity_ref": "TS-JUDGE-VRO-0001",
+        "role": "VRO",
+        "env_var": "QS_JUDGE_VRO_PASSWORD",
+        "jurisdiction": {"state": "Telangana", "district": "Hyderabad", "mandal": "Serilingampally", "village": "Gachibowli"},
+    },
+    {
+        "username": "judge_mro",
+        "full_name": "Judge Demo MRO (Synthetic)",
+        "email": "judge.mro@demo.quantumshield.local",
+        "employee_code": "JUDGE-MRO-0001",
+        "identity_ref": "TS-JUDGE-MRO-0001",
+        "role": "MRO",
+        "env_var": "QS_JUDGE_MRO_PASSWORD",
+        "jurisdiction": {"state": "Telangana", "district": "Hyderabad", "mandal": "Serilingampally", "village": None},
+    },
+    {
+        "username": "judge_collector",
+        "full_name": "Judge Demo Collector (Synthetic)",
+        "email": "judge.collector@demo.quantumshield.local",
+        "employee_code": "JUDGE-DC-0001",
+        "identity_ref": "TS-JUDGE-DC-0001",
+        "role": "DISTRICT_COLLECTOR",
+        "env_var": "QS_JUDGE_COLLECTOR_PASSWORD",
+        "jurisdiction": {"state": "Telangana", "district": "Hyderabad", "mandal": None, "village": None},
+    },
+    {
+        "username": "judge_state_hq",
+        "full_name": "Judge Demo State HQ (Synthetic)",
+        "email": "judge.hq@demo.quantumshield.local",
+        "employee_code": "JUDGE-HQ-0001",
+        "identity_ref": "TS-JUDGE-HQ-0001",
+        "role": "STATE_HQ",
+        "env_var": "QS_JUDGE_STATE_HQ_PASSWORD",
+        "jurisdiction": {"state": "Telangana", "district": None, "mandal": None, "village": None},
+    },
+]
+
+
+def _resolve_judge_password(env_var: str) -> str | None:
+    """Resolve judge demo password strictly from env vars; CSPRNG file only in dev/test."""
+    specific = (os.environ.get(env_var) or "").strip()
+    if len(specific) >= 8:
+        return specific
+    shared = (os.environ.get("QS_JUDGE_PASSWORD") or "").strip()
+    if len(shared) >= 8:
+        return shared
+    env_name = str(current_app.config.get("ENVIRONMENT", "")).lower()
+    if env_name in {"production", "prod", "prototype-production"} and not current_app.config.get("TESTING"):
+        return None
+    return f"Qs#{secrets.token_hex(4).capitalize()}!9"
+
+
+def _judge_credentials_file() -> Path:
+    return Path(current_app.config["KEYS_DIR"]) / ".gov_judge_credentials.json"
+
+
 def _generate_demo_password() -> str:
     env_pw = os.environ.get("QS_DEMO_USER_PASSWORD")
     if env_pw and len(env_pw) >= 8:
@@ -330,6 +392,82 @@ def ensure_gov_demo_seed(force_refresh_records: bool = False) -> dict:
         creds_path.write_text(json.dumps(saved_creds, indent=2), encoding="utf-8")
         try:
             os.chmod(creds_path, 0o600)
+        except OSError:
+            pass
+
+    # Seed restricted judge-demo accounts (is_judge_account=True; cannot rotate/revoke keys)
+    judge_creds_path = _judge_credentials_file()
+    saved_judge_creds: dict[str, dict] = {}
+    if judge_creds_path.exists():
+        try:
+            saved_judge_creds = json.loads(judge_creds_path.read_text(encoding="utf-8"))
+        except Exception:
+            saved_judge_creds = {}
+    judge_creds_updated = False
+    for jdef in JUDGE_USERS:
+        j_jur = jdef["jurisdiction"]
+        j_ref_hash, j_ref_mask = hash_identity_ref(jdef["identity_ref"])
+        j_user = GovUser.query.filter_by(username=jdef["username"]).first()
+        if not j_user:
+            j_pw = _resolve_judge_password(jdef["env_var"])
+            if not j_pw:
+                current_app.logger.info(
+                    "Skipping judge account '%s': set %s or QS_JUDGE_PASSWORD to enable.",
+                    jdef["username"],
+                    jdef["env_var"],
+                )
+                continue
+            j_officer_id = jdef["employee_code"]
+            j_user = GovUser(
+                username=jdef["username"],
+                full_name=jdef["full_name"],
+                email=jdef["email"],
+                employee_code=j_officer_id,
+                state=j_jur["state"],
+                district=j_jur["district"],
+                mandal=j_jur["mandal"],
+                village=j_jur["village"],
+                password_hash=hash_password(j_pw),
+                role_id=role_map[jdef["role"]].id,
+                account_status="ACTIVE",
+                is_active=True,
+                must_change_password=False,
+                identity_ref_hash=j_ref_hash,
+                identity_ref_last4=j_ref_mask,
+                is_demo_account=True,
+                is_judge_account=True,
+            )
+            db.session.add(j_user)
+            db.session.flush()
+            db.session.add(
+                GovUserJurisdiction(
+                    user_id=j_user.id,
+                    state=j_jur["state"],
+                    district=j_jur["district"],
+                    mandal=j_jur["mandal"],
+                    village=j_jur["village"],
+                )
+            )
+            saved_judge_creds[jdef["username"]] = {
+                "officer_id": j_officer_id,
+                "username": jdef["username"],
+                "password": j_pw,
+                "role": jdef["role"],
+                "employee_code": j_officer_id,
+                "email": jdef["email"],
+                "is_judge_account": True,
+                "jurisdiction": j_jur,
+            }
+            created_users += 1
+            judge_creds_updated = True
+        else:
+            if not j_user.is_judge_account:
+                j_user.is_judge_account = True
+
+    if judge_creds_updated or (saved_judge_creds and not judge_creds_path.exists()):
+        judge_creds_path.write_text(json.dumps(saved_judge_creds, indent=2), encoding="utf-8")
+        try:
+            os.chmod(judge_creds_path, 0o600)
         except OSError:
             pass
 

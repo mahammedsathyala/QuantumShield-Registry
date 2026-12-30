@@ -4,6 +4,7 @@ import { CheckCircle2, FilePlus2, QrCode, ShieldCheck } from "lucide-react";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { TabHeroBanner } from "../components/TabHeroBanner";
+import { useGovAuth } from "../context/GovAuthContext";
 import { api, ApiError } from "../services/api";
 import type { LandRecord } from "../types/registry";
 
@@ -36,6 +37,8 @@ const INITIAL_FORM = {
 };
 
 export const RegistrationPage: React.FC = () => {
+  const { user } = useGovAuth();
+  const canRegister = user?.role === "VRO";
   const [form, setForm] = useState(INITIAL_FORM);
   const [signingMode, setSigningMode] = useState<"mldsa65" | "hybrid">("mldsa65");
   const [submitting, setSubmitting] = useState(false);
@@ -116,15 +119,24 @@ export const RegistrationPage: React.FC = () => {
         imageAlt="Holographic land parcel deed and cryptographic registration illustration"
         badge="Duplicate Protection"
         actions={
-          <button
-            type="button"
-            onClick={fillSyntheticExample}
-            className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-[#07193c]/85 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors backdrop-blur-sm"
-          >
-            Fill Synthetic Sample
-          </button>
+          canRegister ? (
+            <button
+              type="button"
+              onClick={fillSyntheticExample}
+              className="inline-flex items-center gap-2 rounded-md border border-cyan-400/40 bg-[#07193c]/85 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-blue-900/75 transition-colors backdrop-blur-sm"
+            >
+              Fill Synthetic Sample
+            </button>
+          ) : undefined
         }
       />
+
+      {!canRegister && (
+        <div className="panel border-amber-200 bg-amber-50/70 px-5 py-4 text-xs text-amber-900">
+          Only <strong>VRO</strong> accounts can register new land records. Your current role (
+          <strong className="font-mono">{user?.role}</strong>) has read-only access on this page.
+        </div>
+      )}
 
       {createdRecord && (
         <div className="panel border-emerald-300 bg-emerald-50/40 overflow-hidden">
@@ -422,7 +434,7 @@ export const RegistrationPage: React.FC = () => {
                   ? "Signs canonical SHA-256 payload with both Ed25519 (64B) and ML-DSA-65 (3,309B)."
                   : "Signs canonical SHA-256 payload with a 3,309-byte ML-DSA-65 (FIPS 204) signature."}
               </p>
-              <button type="submit" disabled={submitting} className="btn-primary">
+              <button type="submit" disabled={submitting || !canRegister} className="btn-primary">
                 <FilePlus2 className="h-4 w-4" />
                 {submitting ? "Hashing & Signing..." : "Register & Sign Record"}
               </button>

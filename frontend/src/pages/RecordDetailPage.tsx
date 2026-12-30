@@ -5,10 +5,12 @@ import { ErrorAlert, LoadingState } from "../components/FeedbackStates";
 import { HashDisplay } from "../components/HashDisplay";
 import { StatusBadge } from "../components/StatusBadge";
 import { api } from "../services/api";
+import { useGovAuth } from "../context/GovAuthContext";
 import type { LandRecord, RecordVersion, VerificationLog } from "../types/registry";
 import { downloadJsonFile, formatDateTime } from "../utils/format";
 
 export const RecordDetailPage: React.FC = () => {
+  const { user } = useGovAuth();
   const { registryId = "" } = useParams();
   const [record, setRecord] = useState<LandRecord | null>(null);
   const [versions, setVersions] = useState<RecordVersion[]>([]);
@@ -99,9 +101,11 @@ export const RecordDetailPage: React.FC = () => {
             <Printer className="h-4 w-4" />
             Print Certificate
           </button>
-          <Link to={`/transfers?id=${record.registry_id}`} className="btn-secondary text-xs print:hidden">
-            Transfer Ownership
-          </Link>
+          {user?.role === "VRO" && (
+            <Link to={`/transfers?id=${record.registry_id}`} className="btn-secondary text-xs print:hidden">
+              Transfer Ownership
+            </Link>
+          )}
           <Link to={`/verify?id=${record.registry_id}`} className="btn-primary text-xs print:hidden">
             <ShieldCheck className="h-4 w-4" />
             Run Live Verification

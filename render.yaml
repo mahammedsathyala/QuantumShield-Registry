@@ -15,6 +15,24 @@ services:
       - key: QS_KEYSTORE_PASSPHRASE
         generateValue: true
       - key: QS_AUTH_ENFORCED
-        value: "false"
+        value: "true"
+      - key: QS_COOKIE_SECURE
+        value: "true"
       - key: QS_SIGNING_MODE
         value: mldsa65
+      - key: QS_DEMO_USER_PASSWORD
+        sync: false
+      - key: QS_JUDGE_PASSWORD
+        sync: false
+      - key: QS_JUDGE_VRO_PASSWORD
+        sync: false
+      - key: QS_JUDGE_MRO_PASSWORD
+        sync: false
+      - key: QS_JUDGE_COLLECTOR_PASSWORD
+        sync: false
+      - key: QS_JUDGE_STATE_HQ_PASSWORD
+        sync: false
+      - key: QS_FRONTEND_URL
+        sync: false
+      - key: QS_CORS_ORIGINS
+        sync: false
